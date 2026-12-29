@@ -11,6 +11,8 @@ Dial it from **subtle, grounded realism** all the way up to **extreme over-the-t
 - **Tune from grounded to extreme in real time:** Independent live sensitivity sliders (`0.0×` to `3.0×`) for **gunfire, car impacts, wheel crush, explosions, blades/melee, global blood, bullet exit splatter, and bleed-out trails/stump VFX**, plus live sliders for bleed-out duration (`2–120 s`), burn duration (`0–13 s`), corpse retention (`1–32` corpses / `10–900 s`), hit-stop, and slow-mo.
 - **Dynamic combat & aftermath systems:** Every encounter reacts to caliber, anatomical hit zone, vehicle weight, movement energy, and sustained damage rather than static one-shot scripts.
 
+> **See the full [Tuning & Settings Guide (TUNING.md)](TUNING.md)** for ready-made presets (Subtle, Grounded Realism, Heavy Cinematic, Extreme Carnage, Performance) and exact references for all 44 parameters.
+
 ---
 
 ## How Dynamic Overkill Compares
@@ -82,7 +84,7 @@ Dial it from **subtle, grounded realism** all the way up to **extreme over-the-t
 ### Option 2 — Manual Prebuilt Release Zip (No Compiler Needed)
 1. Download `dynamic-overkill-v1.0.0-linux-x86_64.zip` from the [Releases](https://github.com/dusk-works/dynamic-overkill/releases) page.
 2. Extract the `dynamic-overkill/` folder into your PengVIn mods directory (`~/.local/share/PengVIn/mods/dynamic-overkill/`).
-3. Enable **Dynamic Overkill** in PengVIn and tune any of the 44 live sliders under **Pause → Settings → PengVIn → Mods → Dynamic Overkill**.
+3. Enable **Dynamic Overkill** in PengVIn and tune any of the 44 live sliders under **Pause → Settings → PengVIn → Mods → Dynamic Overkill** — see [TUNING.md](TUNING.md) for recommended values and preset recipes.
 
 ### Requirements
 - **Title build `1.0.2.1`**

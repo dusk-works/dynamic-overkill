@@ -1,0 +1,358 @@
+// Modified by dusk-works, 2026-12-30: Dynamic Overkill v1.0.0 live PengVIn settings (GPL-3.0-only).
+// Previously modified by gw1337x, 2026-12-21: Brutal Overkill's settings registered with PengVIn and applied live.
+//
+// Overkill as a native Linux mod for PengVIn. All logic is in overkill_core.hpp, which talks to a VISE host:
+// this file is that host, over PengVIn's mod ABI.
+#include "overkill_core.hpp"
+
+namespace {
+namespace pv = overkill::pengvin;
+
+struct Callbacks {
+    uint32_t size;
+    uintptr_t user;
+    void (*tick)(uintptr_t user, uint32_t frame, double dt, bool player_ready);
+    uintptr_t overlay, on_key, on_mouse, on_gamepad;
+    void (*shutdown)(uintptr_t user);
+};
+static_assert(offsetof(Callbacks, tick) == 16 && sizeof(Callbacks) == 64);
+
+void write_log(void*, vise_log_level_t level, vise_str_view_t message)
+{
+    const uint8_t to = level >= VISE_LOG_ERROR ? 0 : level == VISE_LOG_WARN ? 1 : level == VISE_LOG_INFO ? 2 : 3;
+    pv::host->log(pv::host->ctx, to, {message.data, message.len});
+}
+
+vise_status_t query_capability(void*, vise_str_view_t name, int32_t* present)
+{
+    *present = vise::view(name) == "natives" || vise::view(name) == "script_tick";
+    return VISE_OK;
+}
+
+vise_status_t invoke_native(void*, uint64_t hash, vise_native_ctx_v1* call)
+{
+    if (!call || call->arg_count > VISE_NATIVE_MAX_ARGS) return VISE_ERR_INVALID_ARG;
+    call->return_count = 0;
+    if (!pv::host->natives.invoke(hash, call->args, call->arg_count, call->returns, VISE_NATIVE_MAX_RETURNS))
+        return VISE_ERR_UNAVAILABLE;
+    call->return_count = VISE_NATIVE_MAX_RETURNS;
+    return VISE_OK;
+}
+
+vise_host_api_v1 g_vise{};
+std::string g_ini_path;
+
+struct HostConfigIds {
+    uint32_t enabled = 0;
+    uint32_t melee_dismember = 0;
+    uint32_t blade_dismember = 0;
+    uint32_t vehicle_crush_dismember = 0;
+    uint32_t non_vital_limb_dmg = 0;
+    uint32_t gun_gore_scale = 0;
+    uint32_t car_impact_gore = 0;
+    uint32_t car_crush_gore = 0;
+    uint32_t explosion_gore = 0;
+    uint32_t melee_gore = 0;
+    uint32_t melee_facial_injuries = 0;
+    uint32_t melee_hitstop = 0;
+    uint32_t hitstop_strong_only = 0;
+    uint32_t hitstop_strong_threshold = 0;
+    uint32_t hitstop_duration_ms = 0;
+    uint32_t hitstop_scale_pct = 0;
+    uint32_t hitstop_cooldown_ms = 0;
+    uint32_t seamless_slowmo = 0;
+    uint32_t seamless_slowmo_chance = 0;
+    uint32_t kill_cam = 0;
+    uint32_t kill_cam_driving = 0;
+    uint32_t kill_slowmo_speed = 0;
+    uint32_t slowmo_seconds = 0;
+    uint32_t slowmo_recover = 0;
+    uint32_t slowmo_cooldown = 0;
+    uint32_t fatal_cuts = 0;
+    uint32_t dying_state = 0;
+    uint32_t walking_wounded = 0;
+    uint32_t blood_pools = 0;
+    uint32_t suffering_overhaul = 0;
+    uint32_t blood_intensity = 0;
+    uint32_t gunshot_blood = 0;
+    uint32_t bleed_trail_intensity = 0;
+    uint32_t keep_corpses = 0;
+    uint32_t corpse_seconds = 0;
+    uint32_t max_corpses = 0;
+    uint32_t corpse_range = 0;
+    uint32_t spare_companions = 0;
+    uint32_t spare_story = 0;
+    uint32_t protect_animals = 0;
+    uint32_t bleed_out_seconds = 0;
+    uint32_t burn_seconds = 0;
+    uint32_t killcam_range = 0;
+    uint32_t logging = 0;
+} g_cfg_ids;
+
+inline pv::Text tv(std::string_view s) { return {s.data(), s.size()}; }
+
+bool ini_bool(const char* key, bool def)
+{
+    char buf[32]{};
+    overkill::os::ini_read("overkill", key, def ? "true" : "false", buf, sizeof(buf), g_ini_path.c_str());
+    return overkill::os::same_text(buf, "true") || overkill::os::same_text(buf, "1") ||
+           overkill::os::same_text(buf, "yes") || overkill::os::same_text(buf, "on");
+}
+
+double ini_float(const char* key, double def, double lo, double hi)
+{
+    char buf[64]{};
+    overkill::os::ini_read("overkill", key, "", buf, sizeof(buf), g_ini_path.c_str());
+    if (!buf[0]) return def;
+    char* end = nullptr;
+    double v = std::strtod(buf, &end);
+    if (end == buf || !std::isfinite(v)) return def;
+    return std::clamp(v, lo, hi);
+}
+
+void on_bool_change(uintptr_t user, uint32_t, bool value)
+{
+    switch (user) {
+    case 0: overkill::g_cfg.enabled = value; break;
+    case 1: overkill::g_cfg.kill_cam = value; break;
+    case 2: overkill::g_cfg.fatal_cuts = value; break;
+    case 3: overkill::g_cfg.dying = value; break;
+    case 4: overkill::g_cfg.blood_pools = value; break;
+    // these two change the game's code: overkill::tick puts them in place on its next run, on the game thread
+    case 5: overkill::g_cfg.full_limbs = value; break;
+    case 6: overkill::g_cfg.post_mortem = value; break;
+    case 7: overkill::g_cfg.spare_companions = value; break;
+    case 8: overkill::g_cfg.spare_story = value; break;
+    case 9: overkill::g_cfg.log = value; break;
+    case 10: overkill::g_cfg.melee_dismember = value; break;
+    case 11: overkill::g_cfg.blade_dismember = value; break;
+    case 12: overkill::g_cfg.seamless_slowmo = value; break;
+    case 14: overkill::g_cfg.melee_hitstop = value; break;
+    case 16: overkill::g_cfg.melee_facial_injuries = value; break;
+    case 17: overkill::g_cfg.hitstop_strong_only = value; break;
+    case 18: overkill::g_cfg.keep_corpses = value; break;
+    case 19: overkill::g_cfg.vehicle_crush_dismember = value; break;
+    case 20: overkill::g_cfg.non_vital_limb_dmg = value; break;
+    case 21: overkill::g_cfg.suffering_overhaul = value; break;
+    case 22: overkill::g_cfg.protect_animals = value; break;
+    case 23: overkill::g_cfg.cam_on[overkill::KillDriving] = value; break;
+    case 24: overkill::g_cfg.walking_wounded = value; break;
+    default: break;
+    }
+}
+
+void on_float_change(uintptr_t user, uint32_t, double value)
+{
+    if (!std::isfinite(value)) return;
+    switch (user) {
+    case 0: overkill::g_cfg.explosion_radius = static_cast<float>(std::clamp(value, 1.0, 30.0)); break;
+    case 1: overkill::g_cfg.bleed_seconds = static_cast<float>(std::clamp(value, 2.0, 120.0)); break;
+    case 2: overkill::g_cfg.killcam_range = static_cast<float>(std::clamp(value, 10.0, 200.0)); break;
+    case 3: overkill::g_cfg.slowmo_speed = static_cast<float>(std::clamp(value, 0.05, 1.0)); break;
+    case 4: overkill::g_cfg.dismember_chance = static_cast<float>(std::clamp(value, 0.0, 100.0)); break;
+    case 10: overkill::g_cfg.hitstop_duration_ms = static_cast<float>(std::clamp(value, 10.0, 150.0)); break;
+    case 11: overkill::g_cfg.hitstop_scale_pct = static_cast<float>(std::clamp(value, 5.0, 90.0)); break;
+    case 12: overkill::g_cfg.hitstop_cooldown_ms = static_cast<float>(std::clamp(value, 0.0, 2000.0)); break;
+    case 13: overkill::g_cfg.hitstop_strong_threshold = static_cast<float>(std::clamp(value, 1.0, 100.0)); break;
+    case 14: overkill::g_cfg.seamless_slowmo_chance = static_cast<float>(std::clamp(value, 0.0, 100.0)); break;
+    case 15: overkill::g_cfg.slowmo_seconds = static_cast<float>(std::clamp(value, 0.10, 3.0)); break;
+    case 16: overkill::g_cfg.slowmo_recover = static_cast<float>(std::clamp(value, 0.05, 2.0)); break;
+    case 17: overkill::g_cfg.slowmo_cooldown = static_cast<float>(std::clamp(value, 0.0, 30.0)); break;
+    case 18: overkill::g_cfg.corpse_seconds = static_cast<float>(std::clamp(value, 10.0, 900.0)); break;
+    case 19: overkill::g_cfg.max_corpses = static_cast<float>(std::clamp(value, 1.0, 32.0)); break;
+    case 20: overkill::g_cfg.burn_seconds = static_cast<float>(std::clamp(value, 0.0, 13.0)); break;
+    case 21: overkill::g_cfg.blood_intensity = static_cast<float>(std::clamp(value, 0.0, 3.0)); break;
+    case 22: overkill::g_cfg.gun_gore_scale = static_cast<float>(std::clamp(value, 0.0, 3.0)); break;
+    case 23: overkill::g_cfg.car_impact_gore = static_cast<float>(std::clamp(value, 0.0, 3.0)); break;
+    case 24: overkill::g_cfg.car_crush_gore = static_cast<float>(std::clamp(value, 0.0, 3.0)); break;
+    case 25: overkill::g_cfg.explosion_gore = static_cast<float>(std::clamp(value, 0.0, 3.0)); break;
+    case 26: overkill::g_cfg.melee_gore = static_cast<float>(std::clamp(value, 0.0, 3.0)); break;
+    case 27: overkill::g_cfg.gunshot_blood = static_cast<float>(std::clamp(value, 0.0, 3.0)); break;
+    case 28: overkill::g_cfg.bleed_trail_intensity = static_cast<float>(std::clamp(value, 0.0, 3.0)); break;
+    case 29: overkill::g_cfg.corpse_range = static_cast<float>(std::clamp(value, 40.0, 250.0)); break;
+    default: break;
+    }
+}
+
+// PengVIn's values over overkill.ini's: at the start, and after each re-read of the file while the game runs.
+void apply_host_config()
+{
+    if (!pv::host || !pv::host->config.get_bool || !pv::host->config.get_float) return;
+    const auto ctx = pv::host->config.ctx;
+    if (g_cfg_ids.enabled) overkill::g_cfg.enabled = pv::host->config.get_bool(ctx, g_cfg_ids.enabled);
+    if (g_cfg_ids.melee_dismember) overkill::g_cfg.melee_dismember = pv::host->config.get_bool(ctx, g_cfg_ids.melee_dismember);
+    if (g_cfg_ids.blade_dismember) overkill::g_cfg.blade_dismember = pv::host->config.get_bool(ctx, g_cfg_ids.blade_dismember);
+    if (g_cfg_ids.vehicle_crush_dismember) overkill::g_cfg.vehicle_crush_dismember = pv::host->config.get_bool(ctx, g_cfg_ids.vehicle_crush_dismember);
+    if (g_cfg_ids.non_vital_limb_dmg) overkill::g_cfg.non_vital_limb_dmg = pv::host->config.get_bool(ctx, g_cfg_ids.non_vital_limb_dmg);
+    if (g_cfg_ids.seamless_slowmo) overkill::g_cfg.seamless_slowmo = pv::host->config.get_bool(ctx, g_cfg_ids.seamless_slowmo);
+    // Internal engine-patch & model invariants (locked behind the scenes for unified behavior).
+    overkill::g_cfg.brutal_fistfights = false;
+    overkill::g_cfg.melee_training = false;
+    overkill::g_cfg.pain_audition = false;
+    overkill::g_cfg.full_limbs = false;
+    overkill::g_cfg.post_mortem = true;
+    overkill::g_cfg.dismember_chance = 100.0f;
+    overkill::g_cfg.explosion_radius = 8.0f;
+    if (g_cfg_ids.melee_facial_injuries) overkill::g_cfg.melee_facial_injuries = pv::host->config.get_bool(ctx, g_cfg_ids.melee_facial_injuries);
+    if (g_cfg_ids.melee_hitstop) overkill::g_cfg.melee_hitstop = pv::host->config.get_bool(ctx, g_cfg_ids.melee_hitstop);
+    if (g_cfg_ids.hitstop_strong_only) overkill::g_cfg.hitstop_strong_only = pv::host->config.get_bool(ctx, g_cfg_ids.hitstop_strong_only);
+    if (g_cfg_ids.kill_cam) overkill::g_cfg.kill_cam = pv::host->config.get_bool(ctx, g_cfg_ids.kill_cam);
+    if (g_cfg_ids.kill_cam_driving) overkill::g_cfg.cam_on[overkill::KillDriving] = pv::host->config.get_bool(ctx, g_cfg_ids.kill_cam_driving);
+    if (g_cfg_ids.fatal_cuts) overkill::g_cfg.fatal_cuts = pv::host->config.get_bool(ctx, g_cfg_ids.fatal_cuts);
+    if (g_cfg_ids.dying_state) overkill::g_cfg.dying = pv::host->config.get_bool(ctx, g_cfg_ids.dying_state);
+    if (g_cfg_ids.walking_wounded) overkill::g_cfg.walking_wounded = pv::host->config.get_bool(ctx, g_cfg_ids.walking_wounded);
+    if (g_cfg_ids.blood_pools) overkill::g_cfg.blood_pools = pv::host->config.get_bool(ctx, g_cfg_ids.blood_pools);
+    if (g_cfg_ids.suffering_overhaul) overkill::g_cfg.suffering_overhaul = pv::host->config.get_bool(ctx, g_cfg_ids.suffering_overhaul);
+    if (g_cfg_ids.keep_corpses) overkill::g_cfg.keep_corpses = pv::host->config.get_bool(ctx, g_cfg_ids.keep_corpses);
+    if (g_cfg_ids.spare_companions) overkill::g_cfg.spare_companions = pv::host->config.get_bool(ctx, g_cfg_ids.spare_companions);
+    if (g_cfg_ids.spare_story) overkill::g_cfg.spare_story = pv::host->config.get_bool(ctx, g_cfg_ids.spare_story);
+    if (g_cfg_ids.protect_animals) overkill::g_cfg.protect_animals = pv::host->config.get_bool(ctx, g_cfg_ids.protect_animals);
+    if (g_cfg_ids.logging) overkill::g_cfg.log = pv::host->config.get_bool(ctx, g_cfg_ids.logging);
+    if (g_cfg_ids.hitstop_duration_ms)
+        overkill::g_cfg.hitstop_duration_ms = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.hitstop_duration_ms), 10.0, 150.0));
+    if (g_cfg_ids.hitstop_scale_pct)
+        overkill::g_cfg.hitstop_scale_pct = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.hitstop_scale_pct), 5.0, 90.0));
+    if (g_cfg_ids.hitstop_cooldown_ms)
+        overkill::g_cfg.hitstop_cooldown_ms = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.hitstop_cooldown_ms), 0.0, 2000.0));
+    if (g_cfg_ids.hitstop_strong_threshold)
+        overkill::g_cfg.hitstop_strong_threshold = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.hitstop_strong_threshold), 1.0, 100.0));
+    if (g_cfg_ids.seamless_slowmo_chance)
+        overkill::g_cfg.seamless_slowmo_chance = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.seamless_slowmo_chance), 0.0, 100.0));
+    if (g_cfg_ids.kill_slowmo_speed)
+        overkill::g_cfg.slowmo_speed = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.kill_slowmo_speed), 0.05, 1.0));
+    if (g_cfg_ids.slowmo_seconds)
+        overkill::g_cfg.slowmo_seconds = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.slowmo_seconds), 0.10, 3.0));
+    if (g_cfg_ids.slowmo_recover)
+        overkill::g_cfg.slowmo_recover = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.slowmo_recover), 0.05, 2.0));
+    if (g_cfg_ids.slowmo_cooldown)
+        overkill::g_cfg.slowmo_cooldown = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.slowmo_cooldown), 0.0, 30.0));
+    if (g_cfg_ids.corpse_seconds)
+        overkill::g_cfg.corpse_seconds = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.corpse_seconds), 10.0, 900.0));
+    if (g_cfg_ids.max_corpses)
+        overkill::g_cfg.max_corpses = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.max_corpses), 1.0, 32.0));
+    if (g_cfg_ids.corpse_range)
+        overkill::g_cfg.corpse_range = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.corpse_range), 40.0, 250.0));
+    if (g_cfg_ids.bleed_out_seconds)
+        overkill::g_cfg.bleed_seconds = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.bleed_out_seconds), 2.0, 120.0));
+    if (g_cfg_ids.burn_seconds)
+        overkill::g_cfg.burn_seconds = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.burn_seconds), 0.0, 13.0));
+    if (g_cfg_ids.blood_intensity)
+        overkill::g_cfg.blood_intensity = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.blood_intensity), 0.0, 3.0));
+    if (g_cfg_ids.gunshot_blood)
+        overkill::g_cfg.gunshot_blood = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.gunshot_blood), 0.0, 3.0));
+    if (g_cfg_ids.bleed_trail_intensity)
+        overkill::g_cfg.bleed_trail_intensity = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.bleed_trail_intensity), 0.0, 3.0));
+    if (g_cfg_ids.gun_gore_scale)
+        overkill::g_cfg.gun_gore_scale = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.gun_gore_scale), 0.0, 3.0));
+    if (g_cfg_ids.car_impact_gore)
+        overkill::g_cfg.car_impact_gore = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.car_impact_gore), 0.0, 3.0));
+    if (g_cfg_ids.car_crush_gore)
+        overkill::g_cfg.car_crush_gore = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.car_crush_gore), 0.0, 3.0));
+    if (g_cfg_ids.explosion_gore)
+        overkill::g_cfg.explosion_gore = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.explosion_gore), 0.0, 3.0));
+    if (g_cfg_ids.melee_gore)
+        overkill::g_cfg.melee_gore = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.melee_gore), 0.0, 3.0));
+    if (g_cfg_ids.killcam_range)
+        overkill::g_cfg.killcam_range = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.killcam_range), 10.0, 200.0));
+}
+
+void register_host_config(const pv::Host* host)
+{
+    if (!host || !host->config.register_bool || !host->config.register_float) return;
+    const auto ctx = host->config.ctx;
+    auto reg_b = [&](std::string_view key, std::string_view label, std::string_view desc, bool def, uintptr_t slot) {
+        return host->config.register_bool(ctx, tv(key), tv(label), tv(desc), def, on_bool_change, slot);
+    };
+    auto reg_f = [&](std::string_view key, std::string_view label, std::string_view desc, double def,
+                     double lo, double hi, double step, uintptr_t slot) {
+        return host->config.register_float(ctx, tv(key), tv(label), tv(desc), def, lo, hi, step, on_float_change, slot);
+    };
+    // --- Master & Core Gore Intensity ---
+    g_cfg_ids.enabled = reg_b("enabled", "Enable Dynamic Overkill", "Master switch for dismemberment, blood, suffering, and trauma overhaul.", ini_bool("Enabled", true), 0);
+    g_cfg_ids.gun_gore_scale = reg_f("gun_gore_scale", "[Gore] Gunfire sensitivity", "How easily gunfire severs limbs (0 = off, 1 = default, higher = more sensitive).", 1.0, 0.0, 3.0, 0.05, 22);
+    g_cfg_ids.car_impact_gore = reg_f("car_impact_gore", "[Gore] Car impact sensitivity", "How easily medium and high-speed car impacts sever limbs (0 = off, 1 = default, higher = more sensitive).", 1.0, 0.0, 3.0, 0.05, 23);
+    g_cfg_ids.car_crush_gore = reg_f("car_crush_gore", "[Gore] Car wheel-crush sensitivity", "How easily low-speed (under 35 mph) wheel crushes sever limbs, scaled by vehicle weight (0 = off, 1 = default).", 1.0, 0.0, 3.0, 0.05, 24);
+    g_cfg_ids.explosion_gore = reg_f("explosion_gore", "[Gore] Explosion sensitivity", "How easily explosions sever limbs (0 = off, 1 = default, higher = more sensitive).", 1.0, 0.0, 3.0, 0.05, 25);
+    g_cfg_ids.melee_gore = reg_f("melee_gore", "[Gore] Melee / blade sensitivity", "How easily blades and melee strikes sever limbs (0 = off, 1 = default, higher = more sensitive).", 1.0, 0.0, 3.0, 0.05, 26);
+    g_cfg_ids.blade_dismember = reg_b("blade_dismember", "[Gore] Blade dismemberment", "Allow knives and bladed weapons to sever limbs.", true, 11);
+    g_cfg_ids.melee_dismember = reg_b("melee_dismember", "[Gore] Blunt / pistol-whip dismemberment", "Off stops punches, bats, and pistol-whips from blowing off heads.", false, 10);
+    g_cfg_ids.vehicle_crush_dismember = reg_b("vehicle_crush_dismember", "[Gore] Vehicle trauma dismemberment", "Allow heavy car impacts and wheel crushes to sever limbs.", true, 19);
+    // --- Blood Overhaul ---
+    g_cfg_ids.blood_pools = reg_b("blood_pools", "[Blood] Enable blood overhaul", "Master toggle for all extra mod blood pools, splatter, trails, and stump VFX.", ini_bool("BloodPools", true), 4);
+    g_cfg_ids.blood_intensity = reg_f("blood_intensity", "[Blood] Global intensity", "Master multiplier for ALL mod blood: cut pools, gunshot splatter, bleed trails, and stump VFX (0 = stock only, 1.5 = default).", 1.5, 0.0, 3.0, 0.05, 21);
+    g_cfg_ids.gunshot_blood = reg_f("gunshot_blood", "[Blood] Gunshot splatter", "Extra scale for directional bullet exit splatter on non-dismembering shots (multiplies with Global intensity, 1.25 = default).", 1.25, 0.0, 3.0, 0.05, 27);
+    g_cfg_ids.bleed_trail_intensity = reg_f("bleed_trail_intensity", "[Blood] Bleed-out trails and stump VFX", "Extra scale for crawling blood trails and active stump bleeding VFX (multiplies with Global intensity, 1.25 = default).", 1.25, 0.0, 3.0, 0.05, 28);
+    // --- Suffering & Aftermath ---
+    g_cfg_ids.suffering_overhaul = reg_b("suffering_overhaul", "[Aftermath] Suffering overhaul", "4-stage anatomical agony/bleed-out audio, motion-energy matching, and pain facial moods.", true, 21);
+    g_cfg_ids.non_vital_limb_dmg = reg_b("non_vital_limb_dmg", "[Aftermath] Non-vital limb damage reduction", "Standing extremity hits take reduced HP so 2-4 foot shots drop NPCs into writhing instead of insta-killing; downed hand/foot hits soften to 20%.", true, 20);
+    g_cfg_ids.fatal_cuts = reg_b("fatal_cuts", "[Aftermath] Fatal cuts", "Losing a head kills instantly; losing a limb causes bleed-out.", ini_bool("FatalCuts", true), 2);
+    g_cfg_ids.dying_state = reg_b("dying_state", "[Aftermath] Injured dying state", "Maimed peds collapse, crawl, and writhe instead of going limp.", ini_bool("DyingState", true), 3);
+    g_cfg_ids.walking_wounded = reg_b("walking_wounded", "[Aftermath] Walking wounded (leg limp)", "Non-lethal calf and thigh gunshots make standing NPCs visibly limp (skips story characters).", true, 24);
+    g_cfg_ids.bleed_out_seconds = reg_f("bleed_out_seconds", "[Aftermath] Bleed-out duration (s)", "Seconds a maimed ped takes to bleed out.", ini_float("BleedOutSeconds", 30.0, 2.0, 120.0), 2.0, 120.0, 1.0, 1);
+    g_cfg_ids.burn_seconds = reg_f("burn_seconds", "[Aftermath] Burn death duration (s)", "Seconds burning NPCs take to die (0 = vanilla, max 13 s engine cap).", ini_float("BurnSeconds", 13.0, 0.0, 13.0), 0.0, 13.0, 1.0, 20);
+    // --- Corpse Retention ---
+    g_cfg_ids.keep_corpses = reg_b("keep_corpses", "[Corpses] Keep ambient corpses", "Retain nearby ambient street corpses longer before engine cleanup.", true, 18);
+    g_cfg_ids.max_corpses = reg_f("max_corpses", "[Corpses] Max retained corpses", "Maximum ambient corpses retained at once (1-32; 12 recommended for dense crowds).", 12.0, 1.0, 32.0, 1.0, 19);
+    g_cfg_ids.corpse_seconds = reg_f("corpse_seconds", "[Corpses] Retention duration (s)", "Seconds to retain ambient corpses within range (10-900 s).", 180.0, 10.0, 900.0, 15.0, 18);
+    g_cfg_ids.corpse_range = reg_f("corpse_range", "[Corpses] Retention range (m)", "Distance in metres before retained corpses release to keep spawns healthy (40-250 m).", 110.0, 40.0, 250.0, 10.0, 29);
+    // --- Melee Trauma & Impact Feel ---
+    g_cfg_ids.melee_facial_injuries = reg_b("melee_facial_injuries", "[Melee] Progressive facial injuries", "Stack verified GTA VI bruising decals on head hits during melee.", true, 16);
+    g_cfg_ids.melee_hitstop = reg_b("melee_hitstop", "[Melee] Impact hit-stop", "Brief slow-mo punch/bat impact without losing control.", true, 14);
+    g_cfg_ids.hitstop_strong_only = reg_b("hitstop_strong_only", "[Melee] Hit-stop strong hits only", "Trigger hit-stop only when raw melee hit meets threshold.", true, 17);
+    g_cfg_ids.hitstop_strong_threshold = reg_f("hitstop_strong_threshold", "[Melee] Strong hit threshold", "Minimum raw melee damage for strong hit-stop (1-100).", 20.0, 1.0, 100.0, 5.0, 13);
+    g_cfg_ids.hitstop_duration_ms = reg_f("hitstop_duration_ms", "[Melee] Hit-stop duration (ms)", "Hold length before brief ease-out (10-150 ms).", 30.0, 10.0, 150.0, 5.0, 10);
+    g_cfg_ids.hitstop_scale_pct = reg_f("hitstop_scale_pct", "[Melee] Hit-stop speed (%)", "Simulation speed during melee hit-stop (5-90%).", 25.0, 5.0, 90.0, 5.0, 11);
+    g_cfg_ids.hitstop_cooldown_ms = reg_f("hitstop_cooldown_ms", "[Melee] Hit-stop cooldown (ms)", "Minimum time between melee hit-stop pulses (0-2000 ms).", 400.0, 0.0, 2000.0, 25.0, 12);
+    // --- Kill Slow-Mo & Kill Cam ---
+    g_cfg_ids.seamless_slowmo = reg_b("seamless_slowmo", "[Slow-Mo] Seamless kill slow-mo", "Smooth slow-mo on kills without moving the camera (Kill Cam off).", true, 12);
+    g_cfg_ids.seamless_slowmo_chance = reg_f("seamless_slowmo_chance", "[Slow-Mo] Seamless slow-mo chance (%)", "Chance for eligible kills to trigger seamless slow-mo (0-100%).", 45.0, 0.0, 100.0, 5.0, 14);
+    g_cfg_ids.kill_cam = reg_b("kill_cam", "[Slow-Mo] Kill Cam", "Cinematic slow-mo camera on qualifying kills.", ini_bool("KillCam", false), 1);
+    g_cfg_ids.kill_cam_driving = reg_b("kill_cam_driving", "[Slow-Mo] Kill Cam while driving", "Allow cinematic Kill Cam to pan the camera while you are inside a vehicle.", false, 23);
+    g_cfg_ids.kill_slowmo_speed = reg_f("kill_slowmo_speed", "[Slow-Mo] Speed", "Time scale during kill slow motion (0.05-1.0).", ini_float("KillSlowMoSpeed", 0.25, 0.05, 1.0), 0.05, 1.0, 0.05, 3);
+    g_cfg_ids.slowmo_seconds = reg_f("slowmo_seconds", "[Slow-Mo] Duration (s)", "Seconds held in kill slow-mo before easing back (0.1-3.0 s).", ini_float("KillSlowMoSeconds", 0.65, 0.10, 3.0), 0.10, 3.0, 0.05, 15);
+    g_cfg_ids.slowmo_recover = reg_f("slowmo_recover", "[Slow-Mo] Recovery (s)", "Seconds to ease smoothly back to normal speed (0.05-2.0 s).", ini_float("KillSlowMoRecover", 0.25, 0.05, 2.0), 0.05, 2.0, 0.05, 16);
+    g_cfg_ids.slowmo_cooldown = reg_f("slowmo_cooldown", "[Slow-Mo] Cooldown (s)", "Delay after recovery before another kill slow-mo (0-30 s).", ini_float("KillSlowMoCooldown", 2.0, 0.0, 30.0), 0.0, 30.0, 0.25, 17);
+    g_cfg_ids.killcam_range = reg_f("killcam_range", "[Slow-Mo] Range (m)", "Max distance for driving, explosion, and bleed-out slow-mo.", ini_float("KillCamRange", 60.0, 10.0, 200.0), 10.0, 200.0, 5.0, 2);
+    // --- Safety & Diagnostics ---
+    g_cfg_ids.spare_companions = reg_b("spare_companions", "[Safety] Spare companions", "Protect Lucia, Jason, and group members.", ini_bool("SpareCompanions", true), 7);
+    g_cfg_ids.spare_story = reg_b("spare_story", "[Safety] Spare story characters", "Protect persistent story characters.", ini_bool("SpareStoryCharacters", true), 8);
+    g_cfg_ids.protect_animals = reg_b("protect_animals", "[Safety] Protect pets and owners", "Make peaceful ambient pets and uninjured non-hostile owners within 2.2 m invincible, fireproof, and no-ragdoll (leaves hostile predators, K9s, and mission dogs normal).", true, 22);
+    g_cfg_ids.logging = reg_b("logging", "[Safety] Verbose logging", "Log cuts, slow-mo, and bleed-outs to the mod log.", ini_bool("Logging", false), 9);
+}
+
+// Once the player is in the world: the first time Overkill may call the game.
+void on_tick(uintptr_t, uint32_t, double dt, bool player_ready)
+{
+    static enum { Waiting, Running, Off } state = Waiting;
+    if (state == Waiting && player_ready) {
+        state = overkill::start(&g_vise, 0, g_ini_path.c_str(), false) ? Running : Off;
+        if (state == Off) {
+            constexpr std::string_view why = "Overkill is off: see its log";
+            pv::host->toast(pv::host->ctx, {why.data(), why.size()}, 6000);
+        }
+    }
+    if (state == Running) overkill::tick(dt);
+}
+
+void on_shutdown(uintptr_t) { overkill::stop(); }
+} // namespace
+
+extern "C" VISE_PLUGIN_EXPORT bool pengvin_mod_entry(const pv::Host* host, Callbacks* callbacks)
+{
+    if (!host || !callbacks || host->abi_version != pv::kAbiVersion || host->size < sizeof(pv::Host) ||
+        callbacks->size < sizeof(Callbacks))
+        return false;
+    pv::host = host;
+    g_ini_path = std::string(host->mod_dir.data, host->mod_dir.len) + "/overkill.ini";
+    register_host_config(host);
+    overkill::g_host_settings = apply_host_config; // PengVIn's settings win over overkill.ini's
+    g_vise.size = sizeof g_vise;
+    g_vise.abi_major = VISE_ABI_MAJOR;
+    g_vise.abi_minor = VISE_ABI_MINOR;
+    g_vise.log = write_log;
+    g_vise.query_capability = query_capability;
+    g_vise.invoke_native = invoke_native;
+    callbacks->tick = on_tick;
+    callbacks->shutdown = on_shutdown;
+    return true;
+}

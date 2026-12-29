@@ -1,6 +1,6 @@
 [package]
 name = "dynamic-overkill"
-description = "Dynamic Overkill — grounded realism, gore, trauma, suffering audio, fire, and pet-safe combat overhaul for PengVIn"
+description = "Dynamic Overkill — dynamic, live-tunable gore, trauma, suffering audio, fire, and combat aftermath overhaul for PengVIn"
 version = "1.0.0"
 edition = "2024"
 license = "GPL-3.0-only"

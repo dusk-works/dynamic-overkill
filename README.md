@@ -1,8 +1,15 @@
 # Dynamic Overkill
 
-**A grounded realism, gore, trauma, suffering audio, and combat aftermath overhaul for PengVIn (Linux).**
+**A dynamic, live-tunable gore, trauma, suffering audio, fire, and combat aftermath overhaul for PengVIn (Linux).**
 
-Built for believable physical consequences rather than arcade splatter: caliber-based multi-shot dismemberment, 30-second conscious bleed-outs with motion-matched suffering audio, realistic fire runners, honor-safe non-lethal fistfights, and **100% peaceful pet safety (zero animal gore)**.
+Dial it from **subtle, grounded realism** all the way up to **extreme over-the-top brutality** on the fly — every pillar is driven by **44 live PengVIn sliders and toggles** (no restarts, no INI editing required), backed by dynamic multi-shot ballistics, motion-matched suffering audio, expanding blood pools, and reactive fire behavior.
+
+---
+
+## Why "Dynamic"?
+
+- **Tune from grounded to extreme in real time:** Independent live sensitivity sliders (`0.0×` to `3.0×`) for **gunfire, car impacts, wheel crush, explosions, blades/melee, global blood, bullet exit splatter, and bleed-out trails/stump VFX**, plus live sliders for bleed-out duration (`2–120 s`), burn duration (`0–13 s`), corpse retention (`1–32` corpses / `10–900 s`), hit-stop, and slow-mo.
+- **Dynamic combat & aftermath systems:** Every encounter reacts to caliber, anatomical hit zone, vehicle weight, movement energy, and sustained damage rather than static one-shot scripts.
 
 ---
 
@@ -10,23 +17,24 @@ Built for believable physical consequences rather than arcade splatter: caliber-
 
 | Feature | Vanilla | Stock Overkill | **Dynamic Overkill** |
 | :--- | :--- | :--- | :--- |
+| **Live customization** | None | INI / basic toggles | **44 live PengVIn sliders & toggles** — scale from subtle realism to extreme brutality (`0–3.0×`) on the fly |
 | **Ballistic dismemberment** | Rare / scripted | Single-hit % threshold | **Caliber round-count model** (pistols/SMGs chew limbs over multiple shots, shotguns/heavy rifles sever cleanly, organic per-ped variance, living + post-mortem) |
 | **Limb & bleed-out aftermath** | Quick death / silent pass-out | Basic writhing | **30 s conscious writhing HP pacing**, walking-wounded leg limping, sprinter trips, and muzzle-awareness terror reactions |
 | **Suffering audio & faces** | Stock casual barks mixed in | Vanilla audio | **4-stage anatomical agony audio** (chest/gut/limb-aware), motion-energy degradation, gunshot breath-cutoff, and pain facial moods |
 | **Blood & trauma** | Basic decals | Static floor pools | **4-stage growing bleed-out pools**, directional gunshot splatter, crawling arterial drag trails, active stump VFX, and verified trauma packs |
-| **Fire & Molotovs** | Drop in place & wiggle | Vanilla fire | **Panic fire runners**, staggered crowd animations, and 2-beat slump-to-suffocation burnout |
+| **Fire & Molotovs** | Drop in place & wiggle | Vanilla fire | **Panic fire runners**, staggered crowd timing, and 2-beat slump-to-suffocation burnout |
 | **Vehicles** | Standard ragdoll | High-speed trauma | **Weight-class wheel-crush model** (under 35 mph) + grounded highway impact dismemberment |
-| **Fistfights & blunt melee** | Non-lethal KOs | Blunt hits can blow off heads | **No pistol-whip / fist explosions**, progressive facial bruising, impact hit-stop, and **honor-safe non-lethal KOs** |
-| **Pets & animals** | Collateral damage | Animal gore in 2.x | **Zero animal gore** + peaceful ambient pets & non-hostile owners protected (invincible, fireproof, no-ragdoll) |
-| **Configuration** | None | INI / VISE menu | **44 live PengVIn Mod Settings** (no restart required) |
+| **Fistfights & blunt melee** | Non-lethal KOs | Blunt hits can blow off heads | **No pistol-whip / fist explosions** (optional blunt dismemberment toggle), progressive facial bruising, impact hit-stop, and **honor-safe non-lethal KOs** |
+| **Optional safety toggles** | None | Story / companions | Story & companion protection + **optional** toggle to shield peaceful ambient pets and non-hostile owners |
 
 ---
 
 ## Key Features
 
-### Caliber-Based Ballistic & Blade Dismemberment
-- **Unified living + post-mortem round-count model:** 9mm/SMG rounds accumulate structural limb trauma across adjacent segments instead of popping limbs on a stray single shot; heavy shotguns, battle rifles, and snipers deliver decisive anatomical trauma.
-- **Dedicated blade tuning:** Machetes and knives reliably lacerate and sever limbs with blood soak and wound VFX, while pistol-whips, punches, and blunt melee never accidentally explode heads.
+### Live-Tunable Gore & Ballistics (Subtle to Extreme)
+- **Independent `0.0×–3.0×` sensitivity sliders:** Tune gunfire, blade/melee, explosion, car-impact, and wheel-crush dismemberment independently — keep defaults for grounded multi-shot realism, dial down for subtle trauma, or crank up for heavy cinematic carnage.
+- **Unified living + post-mortem round-count model:** 9mm/SMG rounds accumulate structural limb trauma across adjacent segments instead of popping limbs on a stray hit; shotguns, battle rifles, and snipers deliver decisive anatomical trauma.
+- **Dedicated blade & blunt controls:** Machetes and knives lacerate and sever cleanly with blood soak and wound VFX; pistol-whips and punches won't accidentally explode heads (with an optional blunt-dismemberment toggle if you want heavy bats/hammers to sever).
 - **Non-vital extremity balancing:** Standing hand, foot, forearm, and calf shots reduce lethality so 2–4 foot shots drop targets into writhing incapacitation instead of instant death; already-downed hand/foot shots soften cleanly.
 
 ### 4-Stage Suffering Audio, Walking Wounded & Muzzle Awareness
@@ -36,25 +44,26 @@ Built for believable physical consequences rather than arcade splatter: caliber-
 - **Muzzle awareness:** Aiming a firearm directly at a conscious downed NPC at close range triggers a terror reaction.
 
 ### Blood Overhaul & Corpse Retention
+- **Multi-layer blood sliders (`0.0×–3.0×`):** Tune global blood intensity, bullet exit splatter, and crawling bleed trails / active stump VFX independently — from clean stock visuals to heavy drenched firefights.
 - **4-stage growing bleed-out pools:** Settled gunshot, blade, and bleed-out victims expand realistic pools beneath the wound over 24 seconds.
-- **Directional gunshot splatter, crawling arterial drag trails, active stump VFX, and verified trauma packs** (road rash, blade lacerations, blast marks, facial bruising).
-- **Ambient corpse retention:** Keeps up to 12 nearby street corpses (`180 s` / `110 m` default, tunable up to 32 corpses / 900 s) without breaking ambient spawning.
+- **Verified trauma packs:** Applies authentic road rash, blade lacerations, blast marks, blood soak, and facial bruising.
+- **Ambient corpse retention:** Keeps up to 12 nearby street corpses by default (`180 s` / `110 m`), tunable live up to `32` corpses and `900 s`.
 
 ### Fire & Molotov Overhaul
-- Burning NPCs have a high chance to **sprint in panic while on fire** before collapsing, with staggered crowd timing and a realistic **2-beat slump-to-suffocation** progression over a configurable burnout window (up to 13 s).
+- Burning NPCs have a high chance to **sprint in panic while on fire** before collapsing, with staggered crowd timing and a **2-beat slump-to-suffocation** progression over a tunable burnout window (`0–13 s`).
 
 ### Vehicle Weight-Class Wheel Crush
-- Low-speed run-overs (under 35 mph) scale crush probability by vehicle weight class (heavy trucks/SUVs vs. compact cars), paired with grounded high-speed impact physics.
+- Low-speed run-overs (under 35 mph) scale crush probability by vehicle weight class (heavy trucks/SUVs vs. compact cars), paired with tunable high-speed impact physics.
 
 ### Melee Trauma, Hit-Stop & Honor-Safe KOs
-- Progressive melee facial bruising decals, crisp tunable impact hit-stop (`30 ms` at `25%` speed on strong hits), and strict guards ensuring unarmed/blunt knockouts stay non-lethal (`10 HP` KO) without spawning arterial puddles or triggering murder/psycho honor penalties.
+- Progressive melee facial bruising decals, crisp tunable impact hit-stop (`30 ms` at `25%` speed on strong hits by default), and strict guards ensuring unarmed/blunt knockouts stay non-lethal (`10 HP` KO) without spawning arterial puddles or triggering murder honor penalties.
 
 ### Seamless Slow-Mo & Optional Kill Cam
-- Smooth **Seamless Kill Slow-Mo** on by default (no camera hijack), plus an optional cinematic **Kill Cam** (with a dedicated **Kill Cam while driving** toggle, off by default).
+- Smooth **Seamless Kill Slow-Mo** on by default (no camera hijack), with live chance, speed, duration, recovery, and cooldown sliders — plus an optional cinematic **Kill Cam** (with a dedicated **Kill Cam while driving** toggle).
 
-### Story, Companion & Peaceful Pet Protection
-- Automatically spares Lucia, Jason, group companions, and persistent story characters.
-- **Protect pets and owners (on by default):** Makes peaceful ambient pets (dogs, cats) and uninjured non-hostile owners within `2.2 m` invincible, fireproof, and no-ragdoll — while leaving hostile wildlife predators, K9 guard dogs, and scripted mission animals untouched. **Zero animal gore.**
+### Story, Companion & Optional Ambient Pet Safety
+- Automatically spares Lucia, Jason, group companions, and persistent story characters (toggleable).
+- **Optional ambient pet toggle (`Protect pets and owners`):** Available for players who want to avoid accidental collateral damage to peaceful ambient pets (dogs, cats) and uninjured non-hostile owners nearby (`2.2 m`), while leaving hostile wildlife predators, guard/police K9s, and mission animals completely normal. Can be turned off anytime in one click.
 
 ---
 

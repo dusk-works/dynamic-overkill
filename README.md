@@ -95,7 +95,7 @@ Most gore mods rely on rigid single-hit thresholds — cross a number, get the e
 ### Option 2 — Manual Prebuilt Release Zip (No Compiler Needed)
 1. Download `dynamic-overkill-v1.1.0-linux-x86_64.zip` from the [Releases](https://github.com/dusk-works/dynamic-overkill/releases) page.
 2. Extract the `dynamic-overkill/` folder into your PengVIn mods directory (`~/.local/share/PengVIn/mods/dynamic-overkill/`).
-3. Launch the game and tune via **Pause → Settings → PengVIn → Mods → Dynamic Overkill** — pick a one-click preset or adjust any of the 52 live settings. See [TUNING.md](TUNING.md) for the full reference.
+3. Enable **Dynamic Overkill** in PengVIn → **Mods**, launch the game, and tune via **Pause → Settings → PengVIn → Mods → Dynamic Overkill** — pick a one-click preset or adjust any of the 52 live settings. See [TUNING.md](TUNING.md) for the full reference.
 
 ### Requirements
 - **Title build `1.0.2.1`**

@@ -103,12 +103,9 @@ Most gore mods rely on rigid single-hit thresholds — cross a number, get the e
 
 ---
 
-## Roadmap (Planned / Exploring for `v1.2+`)
+## Development & Scope
 
-- **Heartbeat Arterial Spurting:** Rhythmic bleeding-wound VFX pulses and micro-spatter tied to a slowing heartbeat cadence (`0.5 s → 1.2 s`) as downed victims bleed out.
-- **Tracked Blood Footprints:** Walking through fresh blood pools wets shoes briefly, leaving fading directional blood tracks down the pavement.
-- **Civilian Aftermath Reactions:** Lightweight bystander shock/flee reactions to severe violence and discovered corpses (strictly excluding mission/scenario NPCs).
-- **Adaptive Frame-Time Governor:** Automatic decal/corpse budget shedding during massive firefights to protect smooth frame pacing.
+Dynamic Overkill is actively maintained with ongoing refinements and new systemic combat features tested thoroughly before each release.
 
 > **Scope note:** Dynamic Overkill focuses strictly on human combat and trauma systems. Upstream animal dismemberment / animal gore features will not be ported or accepted as feature requests.
 

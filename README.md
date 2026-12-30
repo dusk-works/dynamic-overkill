@@ -100,6 +100,17 @@ Most gore mods rely on rigid single-hit thresholds — hit a number, get the exa
 
 ---
 
+## Roadmap (Planned / Exploring)
+
+Dynamic Overkill is actively developed — upcoming releases are exploring:
+
+- **One-Click Preset Selector:** Built-in PengVIn profiles (*Subtle*, *Grounded Realism*, *Heavy Cinematic*, *Extreme*) that let you switch styles instantly without losing custom tweaks.
+- **Selective Upstream Overkill 2.0 Integration:** Loose gore-piece persistence (up to `600 s`), directional severed-limb impulse & spin, 7-zone anatomical wound packs, engine-level non-vital fatal-hit hooks, and human occupant/world crash trauma.
+
+> **Scope note:** Dynamic Overkill focuses strictly on human combat and trauma systems. Upstream animal dismemberment / animal gore features will not be ported or accepted as feature requests.
+
+---
+
 ## Credits & License
 
 **Dynamic Overkill** is licensed under **GPL-3.0-only** — see [LICENSE](LICENSE) and [CREDITS.md](CREDITS.md).

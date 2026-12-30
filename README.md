@@ -16,7 +16,7 @@ Most gore mods rely on rigid single-hit thresholds — hit a number, get the exa
 - **Staggered crowd fire behavior:** Burning crowds de-synchronize naturally, splitting dynamically between frantic **fire runners** and staggered collapses that fade through a 2-beat slump-to-suffocation arc.
 - **Live tuning (subtle to extreme):** All **44 sliders and toggles** update immediately inside PengVIn with no restart or INI edits — keep defaults for grounded realism, dial down for restrained Vanilla+, or push up to `3.0×` for over-the-top cinematic carnage.
 
-> **See [TUNING.md](TUNING.md)** for ready-made tuning recipes (*Subtle*, *Grounded Realism*, *Heavy Cinematic*, *Extreme Carnage*, *Performance*) and exact references for all 44 parameters.
+> **See [TUNING.md](TUNING.md)** for ready-made tuning recipes (*Subtle*, *Grounded Realism*, *Heavy Action*, *Extreme Carnage*) and exact references for all 44 parameters.
 
 ---
 

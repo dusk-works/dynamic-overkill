@@ -1,8 +1,8 @@
-// Modified by dusk-works, 2026-12-30: Dynamic Overkill v1.1.0 (GPL-3.0-only) — grounded realism, ballistic
+// Modified by dusk-works, 2026-12-30: Dynamic Overkill v1.1.1 (GPL-3.0-only) — grounded realism, ballistic
 // round-count dismemberment, 4-shell radial blast engine, loose gore persistence, directional limb physics,
 // 7-zone anatomical wounds, engine-level non-vital bleed-out hook, human bailout/crash trauma, blood &
 // growing bleed-out pools, 4-stage suffering audio & facial moods, fire runners & burnout overhaul, vehicle
-// weight-class crush, walking wounded, muzzle awareness, honor-safe KOs, and optional pet/owner protection.
+// weight-class crush, walking wounded, muzzle awareness, honor-safe KOs, and optional peaceful pet protection.
 // Previously modified by gw1337x, 2026-12-21: Brutal Overkill fork of WinterMeat's Overkill 1.3.0 (GPL-3.0-only).
 // Changes: pistol-whip and bare-fist detection, blunt/blade dismemberment switches, dismemberment chance and damage
 // threshold scale, seamless kill slow motion, Brutal Fistfights (melee damage ramp, hit-stop, blood), live host settings.
@@ -86,7 +86,7 @@ typedef const OverkillGoreV1*(VISE_CALL* OverkillGoreGetV1)(void);
 
 namespace overkill {
 
-inline constexpr const char* kVersion = "1.1.0 (Dynamic Overkill)";
+inline constexpr const char* kVersion = "1.1.1 (Dynamic Overkill)";
 
 namespace {
 
@@ -119,7 +119,10 @@ struct Config {
     bool fatal_cuts = true;     // head or burst: instant death; leg: drop and bleed out
     float bleed_seconds = 30.f; // how long someone who lost a leg takes to bleed out
     float burn_seconds = 13.f;  // how long burning NPCs take to die (0 = vanilla)
+    float fire_runner_chance = 85.f; // % chance upright burning NPCs sprint as panic runners (0..100)
     bool blood_pools = true;           // master blood overhaul switch
+    bool muzzle_awareness = true;      // aiming firearm closely at conscious downed NPC triggers terror reaction
+    bool hand_foot_fatal = false;      // false = hand/foot loss writhing survival; true = 30s fatal bleed-out
     bool suffering_overhaul = true;    // silence casual barks on downed/maimed peds & drive 4-stage agony/bleedout audio
     bool pain_audition = false;        // dev/tuning tool: tap D-pad Right/Left/Down on foot to audition GTA VI pain/scream hashes
     int blood_amount = 6;              // legacy ini blood pool count
@@ -187,7 +190,7 @@ struct Config {
     float max_corpses = 12.f;             // max simultaneously retained ambient corpses (1..32)
     float corpse_range = 110.f;           // distance in metres before retained corpses release (40..250)
     float gore_seconds = 180.f;           // loose gore piece PTFX lifetime in seconds (0 = vanilla, up to 600)
-    bool protect_animals = true;          // make all non-human animals (dogs, etc.) invincible & fireproof
+    bool protect_animals = false;         // optional: shield peaceful ambient pets (dogs/cats) with auto-flee on aggro
     bool walking_wounded = true;          // non-lethal calf/thigh shots make standing NPCs visibly limp
     bool anatomical_wounds = true;        // 7-zone human-only vfxbloodinfo anatomical wound packs
     bool mortal_hits = true;              // engine-level non-vital killing blow interception -> bleed-out
@@ -2394,7 +2397,8 @@ void queue_aftermath(const vise::NativeHandle& ped, uint64_t limbs, bool whole, 
         // a hand or a foot, or a larger piece: each with its own chance to live on
         const bool hand_foot = (limbs & ~kSmallMask) == 0;
         const bool has_leg = (limbs & kLegMask) != 0;
-        const bool lives = g_rng.next() * 100.f < (hand_foot ? g_cfg.survive_small : g_cfg.survive_large);
+        const float small_survive = g_cfg.hand_foot_fatal ? 0.f : g_cfg.survive_small;
+        const bool lives = g_rng.next() * 100.f < (hand_foot ? small_survive : g_cfg.survive_large);
         const char* why = hand_foot ? (has_leg ? "lost a foot" : "lost a hand") : (has_leg ? "lost a leg" : "lost an arm");
         start_bleeding(ped, why, lives, has_leg, true, chest_trauma, gut_trauma);
     }
@@ -2894,9 +2898,9 @@ struct Tracked {
     bool skip = false;      // player or non-human
     bool is_animal = false; // whitelisted pet (dog or domestic cat)
     bool is_dog = false;    // whitelisted dog (exclusively grants 3.5 m owner-protection aura)
-    bool animal_protected = false; // SET_ENTITY_INVINCIBLE currently applied to this pet/owner
-    bool animal_was_hostile = false; // once a dog aggros the player, never re-protect it
-    uint32_t bonded_dog_id = 0; // pool id of the protected dog this owner was walking (survives panic separation)
+    bool animal_protected = false; // SET_ENTITY_INVINCIBLE currently applied to this peaceful ambient pet
+    bool animal_was_hostile = false; // mission/scripted/guard/K9 dog: never protected
+    double pet_flee_cd = 0;     // cooldown between flee tasks if a peaceful ambient pet gets startled/aggroed
     uint64_t cut = 0;       // limbs already taken off
     double hold_until = 0;  // cut through the gore API (a bite): the scan leaves it alone until then
     double seen_at = 0;     // when the scan first saw it (just spawned: health still being set up)
@@ -3418,7 +3422,7 @@ void scan()
     // Precompute player's gameplay aim ray once per frame for Muzzle Awareness on downed NPCs.
     bool muzzle_ray_valid = false;
     vise::Vec3 muzzle_p{}, muzzle_f{};
-    if (!settling && g_cfg.suffering_overhaul && !g_cfg.pain_audition && player.valid() &&
+    if (!settling && g_cfg.muzzle_awareness && g_cfg.suffering_overhaul && !g_cfg.pain_audition && player.valid() &&
         !g_inv.call<bool>(vise::natives::PED::IS_PED_IN_ANY_VEHICLE, player, false)) {
         if (auto pw = vise::game::Weapon(g_inv).current_weapon(player)) {
             const int ptype = weapon_type(*pw);
@@ -3434,30 +3438,12 @@ void scan()
             }
         }
     }
-    // Collect positions of protected peaceful DOGS ONLY so we protect non-hostile owners within
-    // leash range (3.5 m) without cats, birds, lizards, or wildlife ever protecting nearby crowds.
+    // Optional peaceful ambient pet protection (zero human NPCs are ever made invincible).
     const vise::NativeHandle player_veh =
         (g_cfg.protect_animals && player.valid() &&
          g_inv.call<bool>(vise::natives::PED::IS_PED_IN_ANY_VEHICLE, player, false))
             ? g_inv.call<vise::NativeHandle>(vise::natives::PED::GET_VEHICLE_PED_IS_USING, player, false)
             : vise::NativeHandle{};
-    vise::Vec3 animal_coords[32]{};
-    uint32_t animal_ids[32]{};
-    int animal_count = 0;
-    if (g_cfg.protect_animals) {
-        for (uint32_t ai = 0; ai < pool.capacity && animal_count < 32; ++ai) {
-            uint32_t aid = 0;
-            if (!g_peds[ai].is_dog || !g_peds[ai].animal_protected ||
-                !game::pool_id(pool, ai, aid) || g_peds[ai].id != aid) continue;
-            void* aent = reinterpret_cast<void*>(pool.storage + ai * uintptr_t(pool.stride));
-            vise::NativeHandle ah{};
-            if (game::to_handle(aent, ah)) {
-                animal_coords[animal_count] = g_inv.call<vise::Vec3>(vise::natives::ENTITY::GET_ENTITY_COORDS, ah, true);
-                animal_ids[animal_count] = aid;
-                ++animal_count;
-            }
-        }
-    }
     for (uint32_t i = 0; i < pool.capacity; ++i) {
         uint32_t id = 0;
         Tracked& t = g_peds[i];
@@ -3483,20 +3469,23 @@ void scan()
             t.skip = is_player || !is_human;
             t.max_health = g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_MAX_HEALTH, h);
             t.health = g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_HEALTH, h);
-            if (t.is_animal && g_cfg.protect_animals) {
+            if (t.is_animal) {
+                const bool is_mission = g_inv.call<bool>(vise::natives::ENTITY::IS_ENTITY_A_MISSION_ENTITY, h) ||
+                                        g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_POPULATION_TYPE, h) >= 7;
                 const bool hostile =
                     (player.valid() && g_inv.call<bool>(vise::natives::PED::IS_PED_IN_COMBAT, h, player)) ||
                     g_inv.call<bool>(vise::natives::PED::IS_PED_IN_MELEE_COMBAT, h);
-                if (hostile) {
+                if (is_mission || hostile) {
+                    // Mission, scripted, guard, or police K9 dogs remain completely normal & hostile.
                     t.animal_was_hostile = true;
-                } else {
+                } else if (g_cfg.protect_animals) {
                     g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_INVINCIBLE, h, true);
                     g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_PROOFS, h, int32_t(0xFF), true);
                     g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL, h, false);
                     g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT, h, false);
                     t.animal_protected = true;
                     if (g_cfg.log) {
-                        logf(VISE_LOG_INFO, "overkill: [%.2fs] protected %s (model=0x%016llX, max_hp=%d)",
+                        logf(VISE_LOG_INFO, "overkill: [%.2fs] protected peaceful %s (model=0x%016llX, max_hp=%d)",
                              g_time, t.is_dog ? "dog" : "cat", (unsigned long long)animal_mdl, t.max_health);
                     }
                 }
@@ -3507,12 +3496,6 @@ void scan()
         if (t.is_animal) {
             mortal::forbid(i);
             if (!game::to_handle(ent, h)) continue;
-            if (!t.animal_was_hostile &&
-                ((player.valid() && g_inv.call<bool>(vise::natives::PED::IS_PED_IN_COMBAT, h, player)) ||
-                 g_inv.call<bool>(vise::natives::PED::IS_PED_IN_MELEE_COMBAT, h))) {
-                t.animal_was_hostile = true;
-                if (g_cfg.log) logf(VISE_LOG_INFO, "overkill: [%.2fs] animal turned hostile -> protection removed permanently", g_time);
-            }
             if (g_cfg.protect_animals && !t.animal_was_hostile) {
                 if (!t.animal_protected) {
                     g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_INVINCIBLE, h, true);
@@ -3527,6 +3510,17 @@ void scan()
                 if (player_veh.valid()) {
                     g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_NO_COLLISION_ENTITY, h, player_veh, false);
                     g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_NO_COLLISION_ENTITY, player_veh, h, false);
+                }
+                // If a peaceful ambient pet tries to aggro (e.g. its owner was caught in a firefight),
+                // break its combat task and send it fleeing safely away instead of forcing the player to kill it.
+                const bool trying_to_bite =
+                    (player.valid() && g_inv.call<bool>(vise::natives::PED::IS_PED_IN_COMBAT, h, player)) ||
+                    g_inv.call<bool>(vise::natives::PED::IS_PED_IN_MELEE_COMBAT, h);
+                if (trying_to_bite && g_time >= t.pet_flee_cd) {
+                    t.pet_flee_cd = g_time + 1.5;
+                    g_inv.invoke_void(vise::natives::TASK::CLEAR_PED_TASKS, h);
+                    g_inv.invoke_void(vise::natives::TASK::TASK_FLEE_COORD, h, player_pos, int32_t(3), uint64_t(0));
+                    if (g_cfg.log) logf(VISE_LOG_INFO, "overkill: [%.2fs] peaceful ambient pet calmed -> fleeing safely", g_time);
                 }
             } else if (t.animal_protected) {
                 g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_INVINCIBLE, h, false);
@@ -3543,63 +3537,6 @@ void scan()
         if (player.valid() && h.lo == player.lo && h.hi == player.hi) { g_player_id = id; t.skip = true; mortal::forbid(i); continue; }
 
         int32_t now = g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_HEALTH, h);
-        if (g_cfg.protect_animals && animal_count > 0 && now > 49 && (now >= t.max_health || t.bonded_dog_id != 0)) {
-            const auto ppos = g_inv.call<vise::Vec3>(vise::natives::ENTITY::GET_ENTITY_COORDS, h, true);
-            bool near_animal = false;
-            uint32_t matched_dog = 0;
-            for (int a = 0; a < animal_count; ++a) {
-                const float adx = ppos.x - animal_coords[a].x;
-                const float ady = ppos.y - animal_coords[a].y;
-                const float adz = ppos.z - animal_coords[a].z;
-                const float d2 = adx * adx + ady * ady + adz * adz;
-                // Bond to a peaceful dog within 2.2 m; once bonded, stay protected up to 25 m so a panicked
-                // owner running away from gunfire isn't accidentally killed (turning their dog hostile).
-                const bool is_bonded = (t.bonded_dog_id != 0 && animal_ids[a] == t.bonded_dog_id);
-                if (d2 <= 2.2f * 2.2f || (is_bonded && d2 <= 25.f * 25.f)) {
-                    near_animal = true;
-                    matched_dog = animal_ids[a];
-                    break;
-                }
-            }
-            if (near_animal) {
-                const bool hostile =
-                    (player.valid() && g_inv.call<bool>(vise::natives::PED::IS_PED_IN_COMBAT, h, player)) ||
-                    g_inv.call<bool>(vise::natives::PED::IS_PED_IN_MELEE_COMBAT, h) ||
-                    g_inv.call<bool>(vise::natives::PED::IS_PED_SHOOTING, h);
-                if (!hostile) {
-                    t.bonded_dog_id = matched_dog;
-                    if (!t.animal_protected) {
-                        g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_INVINCIBLE, h, true);
-                        g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_PROOFS, h, int32_t(0xFF), true);
-                        g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL, h, false);
-                        g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT, h, false);
-                        t.animal_protected = true;
-                        if (g_cfg.log) logf(VISE_LOG_INFO, "overkill: [%.2fs] protected pet owner (bonded dog=0x%X)", g_time, matched_dog);
-                    }
-                    if (g_inv.call<bool>(vise::natives::FIRE::IS_ENTITY_ON_FIRE, h)) {
-                        g_inv.invoke_void(vise::natives::FIRE::STOP_ENTITY_FIRE, h);
-                    }
-                    if (player_veh.valid()) {
-                        g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_NO_COLLISION_ENTITY, h, player_veh, false);
-                        g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_NO_COLLISION_ENTITY, player_veh, h, false);
-                    }
-                    mortal::forbid(i);
-                    t.health = now;
-                    continue;
-                } else {
-                    t.bonded_dog_id = 0;
-                }
-            } else {
-                t.bonded_dog_id = 0;
-            }
-        }
-        if (t.animal_protected) {
-            g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_INVINCIBLE, h, false);
-            g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_PROOFS, h, int32_t(0), false);
-            g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL, h, true);
-            g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT, h, true);
-            t.animal_protected = false;
-        }
         if (t.burn_start > 0.0) {
             mortal::forbid(i);
         } else if (g_time >= t.next_may) {
@@ -3658,10 +3595,12 @@ void scan()
                         g_inv.invoke_void(vise::natives::AUDIO::STOP_CURRENT_PLAYING_SPEECH, h, int32_t(0));
                         g_inv.invoke_void(vise::natives::AUDIO::STOP_CURRENT_PLAYING_AMBIENT_SPEECH, h, int32_t(0));
                     } else {
-                        // 3-way burn behavior variety: ~85% frantic runner (sprints all of Phase 1 until burn_slumped),
-                        // ~8% early ground-collapse, ~7% standing flail.
+                        // 3-way burn behavior variety driven by fire_runner_chance (default 85% frantic runner,
+                        // splitting remainder between early ground-collapse and standing flail).
+                        const float runner_p = std::clamp(g_cfg.fire_runner_chance * 0.01f, 0.f, 1.f);
+                        const float early_p  = runner_p + (1.0f - runner_p) * 0.55f;
                         const float roll = g_rng.next();
-                        t.burn_style = (roll < 0.85f) ? 1 : (roll < 0.93f) ? 2 : 0;
+                        t.burn_style = (roll < runner_p) ? 1 : (roll < early_p) ? 2 : 0;
                         t.burn_dur = (t.burn_style == 2)
                                    ? (std::min)(base_dur * (0.54 + g_rng.next() * 0.16), 8.8)
                                    : (std::min)(base_dur * (0.72 + g_rng.next() * 0.21), 12.1);

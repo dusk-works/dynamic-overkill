@@ -1,6 +1,6 @@
 # Tuning & Settings Guide
 
-All **52 settings** update live inside **Pause → Settings → PengVIn → Mods → Dynamic Overkill** — no game restart or file editing required.
+All **56 settings** update live inside **Pause → Settings → PengVIn → Mods → Dynamic Overkill** — no game restart or file editing required.
 
 **Jump to:** [Built-In Presets](#built-in-presets) · [Key Mechanics](#key-mechanics) · [Gore](#1-gore) · [Blood](#2-blood) · [Vehicles](#3-vehicles) · [Aftermath](#4-aftermath) · [Corpses](#5-corpses) · [Melee](#6-melee) · [Slow-Mo & Kill Cam](#7-slow-mo--kill-cam) · [Safety](#8-safety--diagnostics)
 
@@ -80,6 +80,7 @@ Select **`[Presets] Tuning preset`** at the top of the settings page to switch s
 | **[Vehicles] Crash and fall trauma** (`world_impact_damage`) | On | On / Off | 20 Hz Delta-V cabin crash, ejection, and high-speed fall trauma for human NPCs. |
 | **[Vehicles] Crash trauma on player** (`player_crash_trauma`) | Off | On / Off | Opt-in: also applies cabin crash and fall trauma to Jason/Lucia (kept Off by default so missions and stunts stay safe). |
 | **[Vehicles] Impact min speed (m/s)** (`impact_min_speed`) | `12` | `6 – 25` | Sudden speed loss needed to trigger crash/fall trauma (`12 m/s` ≈ `27 mph`; lower = more sensitive, higher = only severe crashes). |
+| **[Vehicles] Crash trauma strength** (`crash_impact_strength`) | `0.85` | `0.25 – 2.0` | Scales Delta-V cabin crash and ejection/fall impact damage (`0.4–0.6` mild bruising · **`0.85`** balanced · `1.4–2.0` lethal high-speed wrecks). |
 
 ---
 
@@ -87,14 +88,17 @@ Select **`[Presets] Tuning preset`** at the top of the settings page to switch s
 
 | PengVIn Menu Setting | Default | Range | Notes & Sweet Spots |
 | :--- | :---: | :---: | :--- |
-| **[Aftermath] Suffering overhaul** (`suffering_overhaul`) | On | On / Off | 4-stage anatomical agony audio, motion-energy matching, gunshot breath-cutoff, muzzle awareness, and pain facial moods. |
+| **[Aftermath] Suffering overhaul** (`suffering_overhaul`) | On | On / Off | 4-stage anatomical agony audio, motion-energy matching, gunshot breath-cutoff, and pain facial moods. |
+| **[Aftermath] Muzzle awareness** (`muzzle_awareness`) | On | On / Off | Aiming a firearm closely at a conscious downed NPC triggers a terror reaction. |
 | **[Aftermath] Non-vital fatal bleed-out hook** (`mortal_hits`) | On | On / Off | Engine-level hook that routes non-vital killing blows (legs, arms, lower gut) into screaming bleed-out instead of instant death (`120 ms` pellet-spread grace; head, neck, and upper chest still kill crisply). |
 | **[Aftermath] Non-vital limb damage reduction** (`non_vital_limb_dmg`) | On | On / Off | Standing extremity shots take reduced damage (2–4 foot shots drop targets into writhing); downed hand/foot hits soften to `20%`. |
 | **[Aftermath] Fatal cuts** (`fatal_cuts`) | On | On / Off | Head/burst severs kill instantly; limb losses enter writhing or bleed-out. |
+| **[Aftermath] Hand/foot loss bleed-out** (`hand_foot_fatal`) | Off | On / Off | When On, losing a hand or foot also bleeds out fatally over `Bleed-out duration` instead of leaving the victim writhing indefinitely. |
 | **[Aftermath] Injured dying state** (`dying_state`) | On | On / Off | Maimed and severely injured targets collapse into conscious crawling/writhing instead of going limp. |
 | **[Aftermath] Walking wounded (leg limp)** (`walking_wounded`) | On | On / Off | Non-lethal calf/thigh gunshots cause standing NPCs to limp and trip sprinters (`> 4 m/s`). Skips story characters. |
 | **[Aftermath] Bleed-out duration (s)** (`bleed_out_seconds`) | `30` | `2 – 120` | `15 s` brisk · **`25–35 s`** realistic conscious pacing · `45–90 s` prolonged aftermath. |
-| **[Aftermath] Burn death duration (s)** (`burn_seconds`) | `13` | `0 – 13` | `0` vanilla timing · **`13 s`** full panic-runner (`85%`) + 2-beat slump-to-suffocation arc (engine max). |
+| **[Aftermath] Burn death duration (s)** (`burn_seconds`) | `13` | `0 – 13` | `0` vanilla timing · **`13 s`** full panic-runner + 2-beat slump-to-suffocation arc (engine max). |
+| **[Aftermath] Fire runner chance (%)** (`fire_runner_chance`) | `85%` | `0 – 100%` | Probability an upright burning NPC sprints frantically (`0%` = collapse/flail only · **`85%`** default · `100%` = all upright burn victims run). |
 
 ---
 
@@ -146,5 +150,5 @@ Select **`[Presets] Tuning preset`** at the top of the settings page to switch s
 | :--- | :---: | :--- |
 | **[Safety] Spare companions** (`spare_companions`) | On | Protects Lucia, Jason, and group companions from mod dismemberment, wounds, and bleed-outs. |
 | **[Safety] Spare story characters** (`spare_story`) | On | Protects persistent story/mission characters. Recommended On for story play. |
-| **[Safety] Protect pets and owners** (`protect_animals`) | On | **Optional.** Shields peaceful ambient pets (dogs, cats) and bonded non-hostile owners (`2.2 m` bond persisting up to `25 m` if they flee gunfire) with invincibility, fireproof, and no-ragdoll. Hostile predators, guard/police K9s, and mission animals stay normal. Turn Off anytime for full vanilla behavior. |
+| **[Safety] Protect peaceful pets** (`protect_animals`) | Off | **Optional (Off by default).** Shields peaceful ambient dogs and cats (invincible, fireproof, no-ragdoll, and sent fleeing safely if startled during nearby chaos). Never makes human NPCs invincible and leaves hostile predators, guard/police K9s, and mission animals completely normal. |
 | **[Safety] Verbose logging** (`logging`) | Off | Writes detailed hit, blast, wound, audio, fire, and bleed-out logs to PengVIn's mod log. Keep Off during normal play; enable only when debugging. |

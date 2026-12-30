@@ -9,6 +9,10 @@ Dynamic Overkill is a heavily modified derivative of:
 1. **[Overkill VI](https://github.com/WinterMeat/OverkillVI)** (v1.3.0 & selective v2.0.0-pengvin.1 modules, GPL-3.0-only) by **WinterMeat**
 2. **[Brutal Overkill](https://github.com/gw1337x/pengvin-brutal-overkill)** (v1.1.2, GPL-3.0-only) by **gw1337x**
 
+### Modifications by dusk-works (2026-12-30, v1.1.1)
+- Removed human pet-owner invincibility so civilian NPCs are never accidentally made invincible during firefights; refined optional `Protect peaceful pets` (now Off by default) to shield only peaceful ambient dogs/cats and send them fleeing safely if startled, while leaving mission/scripted/K9/guard dogs and wildlife untouched.
+- Added 4 live PengVIn controls (`56` total): `Fire runner chance (%)`, `Crash trauma strength`, `Muzzle awareness`, and `Hand/foot loss bleed-out`.
+
 ### Modifications by dusk-works (2026-12-30, v1.1.0)
 - **Selective Overkill 2.0 integration (human-only, zero animal gore):**
   - `port/gore_life.hpp`: Extended `core_blood` loose gore PTFX persistence (up to `600 s`) with proportional fade-curve key shifting and exclusion of `head_skull` to prevent end-of-life collision float/sink artifacts.

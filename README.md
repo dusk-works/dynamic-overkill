@@ -2,7 +2,7 @@
 
 **A dynamic gore, trauma, suffering audio, fire, and combat aftermath overhaul for PengVIn (Linux).**
 
-Designed to replace static, repetitive gore triggers with **systemic variation**: caliber-based multi-shot ballistics with organic per-ped variance, a 4-shell radial blast engine, a 5-tier vehicle crash & injury-permutation engine, directional severed-limb physics, 7-zone anatomical wounds, motion-reactive 4-stage suffering audio, persistent loose gore & expanding blood pools, and frantic fire runners — all tunable live in-game via **one-click presets** and **52 PengVIn sliders and toggles** from subtle realism to extreme carnage.
+Designed to replace static, repetitive gore triggers with **systemic variation**: caliber-based multi-shot ballistics with organic per-ped variance, a 4-shell radial blast engine, a 5-tier vehicle crash & injury-permutation engine, directional severed-limb physics, 7-zone anatomical wounds, motion-reactive 4-stage suffering audio, persistent loose gore & expanding blood pools, and frantic fire runners — all tunable live in-game via **one-click presets** and **56 PengVIn sliders and toggles** from subtle realism to extreme carnage.
 
 ---
 
@@ -15,15 +15,15 @@ Most gore mods rely on rigid single-hit thresholds — cross a number, get the e
 - **Vehicle crash, bailout & injury permutations:** Impacts evaluate **five speed tiers**, **vehicle weight class** (bikes, sedans, SUVs/vans, heavy semis), **20 Hz Delta-V cabin/world trauma**, **bailout momentum preservation**, and an energy-weighted anatomical depth generator that rolls distinct limb/head combinations rather than binary outcomes.
 - **Engine-level bleed-out & motion-reactive audio:** Non-vital lethal hits (legs, arms, lower gut) are intercepted at the engine level into 30 s conscious screaming bleed-outs (while head, neck, and upper-chest shots kill crisply with zero sponginess). Suffering audio tracks real physical bone movement energy, cuts breath mid-scream on follow-up torso hits, and reacts to close-range muzzle aim.
 - **Staggered crowd fire behavior:** Burning crowds de-synchronize naturally, launching frantic **fire runners** (`85%`) alongside staggered collapses that fade through a 2-beat slump-to-suffocation arc.
-- **One-click presets & live tuning (subtle to extreme):** Pick a built-in preset (*Subtle*, *Grounded Realism*, *Heavy Action*, *Extreme*) or fine-tune all **52 sliders and toggles** live inside PengVIn with no restart or INI edits.
+- **One-click presets & live tuning (subtle to extreme):** Pick a built-in preset (*Subtle*, *Grounded Realism*, *Heavy Action*, *Extreme*) or fine-tune all **56 sliders and toggles** live inside PengVIn with no restart or INI edits.
 
-> **See [TUNING.md](TUNING.md)** for preset breakdowns, key mechanics, and exact references for all 52 parameters.
+> **See [TUNING.md](TUNING.md)** for preset breakdowns, key mechanics, and exact references for all 56 parameters.
 
 ---
 
 ## How Dynamic Overkill Compares
 
-| Feature | Vanilla | Stock Overkill | **Dynamic Overkill (`v1.1.0`)** |
+| Feature | Vanilla | Stock Overkill | **Dynamic Overkill (`v1.1.1`)** |
 | :--- | :--- | :--- | :--- |
 | **Ballistic dismemberment** | Rare / scripted | Single-hit % threshold | **Caliber round-count engine** with per-ped variance, adjacent-segment spillover, shotgun spread cones, and living + post-mortem parity |
 | **Explosions & blasts** | Ragdoll / intact | Basic burst / partial | **4-shell radial + blast-facing engine** with 3D blast triangulation, per-limb proximity sorting, and grenade vs. heavy-blast profiles |
@@ -33,8 +33,8 @@ Most gore mods rely on rigid single-hit thresholds — cross a number, get the e
 | **Blood, wounds & loose gore** | Basic decals / short PTFX | Static pools / loose gore | **7-zone anatomical wounds**, **4-stage growing bleed-out pools**, directional splatter, crawling trails, stump VFX, and **persistent loose gore (`0–600 s`)** |
 | **Fire & Molotovs** | Drop in place & wiggle | Vanilla fire | **Panic fire runners (`85%`)**, staggered crowd timing, and 2-beat slump-to-suffocation burnout |
 | **Fistfights & blunt melee** | Non-lethal KOs | Blunt hits can blow off heads | **No pistol-whip / fist explosions** (optional blunt toggle), progressive facial bruising, impact hit-stop, and **honor-safe non-lethal KOs** |
-| **Live customization** | None | INI / basic toggles | **One-click PengVIn presets** + **52 live sliders & toggles** (`0–3.0×`) without restarting |
-| **Optional safety toggles** | None | Story / companions | Story & companion protection + **optional** toggle for peaceful ambient pets and bonded non-hostile owners |
+| **Live customization** | None | INI / basic toggles | **One-click PengVIn presets** + **56 live sliders & toggles** (`0–3.0×`) without restarting |
+| **Optional safety toggles** | None | Story / companions | Story & companion protection + **optional** toggle (Off by default) to shield peaceful ambient pets |
 
 ---
 
@@ -76,7 +76,7 @@ Most gore mods rely on rigid single-hit thresholds — cross a number, get the e
 - Progressive melee facial bruising decals, crisp impact hit-stop, and **honor-safe non-lethal KOs** (unarmed/blunt KOs stay at `10 HP` with no blood puddles or murder honor penalties).
 - **Seamless Kill Slow-Mo** on by default (no camera hijack), plus optional cinematic **Kill Cam** with a **Kill Cam while driving** toggle.
 - Automatically spares Lucia, Jason, group companions, and persistent story characters.
-- **Optional ambient pet toggle (`Protect pets and owners`):** Shields peaceful ambient pets (dogs, cats) and bonded non-hostile owners (`2.2 m` bond persisting up to `25 m` if they flee gunfire), leaving hostile predators, guard/police K9s, and mission animals completely normal. Toggle off anytime in one click.
+- **Optional ambient pet toggle (`Protect peaceful pets`, Off by default):** When enabled, shields peaceful ambient dogs and cats (invincible, fireproof, no-ragdoll, and gently sent fleeing if startled during nearby chaos) while leaving all humans, hostile predators, guard/police K9s, and mission animals completely normal.
 
 ---
 
@@ -93,9 +93,9 @@ Most gore mods rely on rigid single-hit thresholds — cross a number, get the e
 3. Install and enable **Dynamic Overkill** (requires `g++` for C++20 compilation).
 
 ### Option 2 — Manual Prebuilt Release Zip (No Compiler Needed)
-1. Download `dynamic-overkill-v1.1.0-linux-x86_64.zip` from the [Releases](https://github.com/dusk-works/dynamic-overkill/releases) page.
+1. Download `dynamic-overkill-v1.1.1-linux-x86_64.zip` from the [Releases](https://github.com/dusk-works/dynamic-overkill/releases) page.
 2. Extract the `dynamic-overkill/` folder into your PengVIn mods directory (`~/.local/share/PengVIn/mods/dynamic-overkill/`).
-3. Enable **Dynamic Overkill** in PengVIn → **Mods**, launch the game, and tune via **Pause → Settings → PengVIn → Mods → Dynamic Overkill** — pick a one-click preset or adjust any of the 52 live settings. See [TUNING.md](TUNING.md) for the full reference.
+3. Enable **Dynamic Overkill** in PengVIn → **Mods**, launch the game, and tune via **Pause → Settings → PengVIn → Mods → Dynamic Overkill** — pick a one-click preset or adjust any of the 56 live settings. See [TUNING.md](TUNING.md) for the full reference.
 
 ### Requirements
 - **Title build `1.0.2.1`**

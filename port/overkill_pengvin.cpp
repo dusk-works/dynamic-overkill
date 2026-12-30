@@ -1,4 +1,4 @@
-// Modified by dusk-works, 2026-12-30: Dynamic Overkill v1.1.0 live PengVIn settings and presets (GPL-3.0-only).
+// Modified by dusk-works, 2026-12-30: Dynamic Overkill v1.1.1 live PengVIn settings and presets (GPL-3.0-only).
 // Previously modified by gw1337x, 2026-12-21: Brutal Overkill's settings registered with PengVIn and applied live.
 //
 // Overkill as a native Linux mod for PengVIn. All logic is in overkill_core.hpp, which talks to a VISE host:
@@ -71,6 +71,8 @@ struct HostConfigIds {
     uint32_t slowmo_cooldown = 0;
     uint32_t fatal_cuts = 0;
     uint32_t mortal_hits = 0;
+    uint32_t hand_foot_fatal = 0;
+    uint32_t muzzle_awareness = 0;
     uint32_t dying_state = 0;
     uint32_t walking_wounded = 0;
     uint32_t blood_pools = 0;
@@ -83,6 +85,7 @@ struct HostConfigIds {
     uint32_t world_impact_damage = 0;
     uint32_t player_crash_trauma = 0;
     uint32_t impact_min_speed = 0;
+    uint32_t crash_impact_strength = 0;
     uint32_t keep_corpses = 0;
     uint32_t corpse_seconds = 0;
     uint32_t max_corpses = 0;
@@ -93,6 +96,7 @@ struct HostConfigIds {
     uint32_t protect_animals = 0;
     uint32_t bleed_out_seconds = 0;
     uint32_t burn_seconds = 0;
+    uint32_t fire_runner_chance = 0;
     uint32_t killcam_range = 0;
     uint32_t logging = 0;
 } g_cfg_ids;
@@ -245,6 +249,8 @@ void on_bool_change(uintptr_t user, uint32_t, bool value)
     case 27: overkill::g_cfg.exit_momentum = value; break;
     case 28: overkill::g_cfg.world_impact_damage = value; break;
     case 29: overkill::g_cfg.player_crash_trauma = value; break;
+    case 30: overkill::g_cfg.muzzle_awareness = value; break;
+    case 31: overkill::g_cfg.hand_foot_fatal = value; break;
     default: break;
     }
 }
@@ -280,6 +286,13 @@ void on_float_change(uintptr_t user, uint32_t, double value)
     case 29: overkill::g_cfg.corpse_range = static_cast<float>(std::clamp(value, 40.0, 250.0)); break;
     case 30: overkill::g_cfg.gore_seconds = static_cast<float>(std::clamp(value, 0.0, 600.0)); mark_preset_custom(); break;
     case 31: overkill::g_cfg.impact_min_speed = static_cast<float>(std::clamp(value, 6.0, 25.0)); break;
+    case 32: {
+        const float s = static_cast<float>(std::clamp(value, 0.25, 2.0));
+        overkill::g_cfg.occupant_impact_strength = s;
+        overkill::g_cfg.world_impact_strength = s;
+        break;
+    }
+    case 33: overkill::g_cfg.fire_runner_chance = static_cast<float>(std::clamp(value, 0.0, 100.0)); break;
     default: break;
     }
 }
@@ -310,6 +323,8 @@ void apply_host_config()
     if (g_cfg_ids.kill_cam_driving) overkill::g_cfg.cam_on[overkill::KillDriving] = pv::host->config.get_bool(ctx, g_cfg_ids.kill_cam_driving);
     if (g_cfg_ids.fatal_cuts) overkill::g_cfg.fatal_cuts = pv::host->config.get_bool(ctx, g_cfg_ids.fatal_cuts);
     if (g_cfg_ids.mortal_hits) overkill::g_cfg.mortal_hits = pv::host->config.get_bool(ctx, g_cfg_ids.mortal_hits);
+    if (g_cfg_ids.hand_foot_fatal) overkill::g_cfg.hand_foot_fatal = pv::host->config.get_bool(ctx, g_cfg_ids.hand_foot_fatal);
+    if (g_cfg_ids.muzzle_awareness) overkill::g_cfg.muzzle_awareness = pv::host->config.get_bool(ctx, g_cfg_ids.muzzle_awareness);
     if (g_cfg_ids.dying_state) overkill::g_cfg.dying = pv::host->config.get_bool(ctx, g_cfg_ids.dying_state);
     if (g_cfg_ids.walking_wounded) overkill::g_cfg.walking_wounded = pv::host->config.get_bool(ctx, g_cfg_ids.walking_wounded);
     if (g_cfg_ids.blood_pools) overkill::g_cfg.blood_pools = pv::host->config.get_bool(ctx, g_cfg_ids.blood_pools);
@@ -351,10 +366,17 @@ void apply_host_config()
         overkill::g_cfg.gore_seconds = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.gore_seconds), 0.0, 600.0));
     if (g_cfg_ids.impact_min_speed)
         overkill::g_cfg.impact_min_speed = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.impact_min_speed), 6.0, 25.0));
+    if (g_cfg_ids.crash_impact_strength) {
+        const float s = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.crash_impact_strength), 0.25, 2.0));
+        overkill::g_cfg.occupant_impact_strength = s;
+        overkill::g_cfg.world_impact_strength = s;
+    }
     if (g_cfg_ids.bleed_out_seconds)
         overkill::g_cfg.bleed_seconds = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.bleed_out_seconds), 2.0, 120.0));
     if (g_cfg_ids.burn_seconds)
         overkill::g_cfg.burn_seconds = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.burn_seconds), 0.0, 13.0));
+    if (g_cfg_ids.fire_runner_chance)
+        overkill::g_cfg.fire_runner_chance = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.fire_runner_chance), 0.0, 100.0));
     if (g_cfg_ids.blood_intensity)
         overkill::g_cfg.blood_intensity = static_cast<float>(std::clamp(pv::host->config.get_float(ctx, g_cfg_ids.blood_intensity), 0.0, 3.0));
     if (g_cfg_ids.gunshot_blood)
@@ -416,15 +438,19 @@ void register_host_config(const pv::Host* host)
     g_cfg_ids.world_impact_damage = reg_b("world_impact_damage", "[Vehicles] Crash and fall trauma", "Apply Delta-V trauma and wounds on hard cabin crashes, ejections, and high-speed falls for human NPCs.", true, 28);
     g_cfg_ids.player_crash_trauma = reg_b("player_crash_trauma", "[Vehicles] Crash trauma on player", "Also apply cabin crash and fall impact damage to the player character (off by default for mission safety).", false, 29);
     g_cfg_ids.impact_min_speed = reg_f("impact_min_speed", "[Vehicles] Impact min speed (m/s)", "Minimum sudden speed loss (m/s) before crash or fall trauma triggers (12 m/s is about 27 mph).", 12.0, 6.0, 25.0, 1.0, 31);
+    g_cfg_ids.crash_impact_strength = reg_f("crash_impact_strength", "[Vehicles] Crash trauma strength", "Intensity multiplier for Delta-V cabin crash and ejection/fall impact damage (0.25-2.0, default 0.85).", 0.85, 0.25, 2.0, 0.05, 32);
     // --- Suffering & Aftermath ---
     g_cfg_ids.suffering_overhaul = reg_b("suffering_overhaul", "[Aftermath] Suffering overhaul", "4-stage anatomical agony/bleed-out audio, motion-energy matching, and pain facial moods.", true, 21);
+    g_cfg_ids.muzzle_awareness = reg_b("muzzle_awareness", "[Aftermath] Muzzle awareness", "Aiming a firearm closely at a conscious downed NPC triggers a terror reaction.", true, 30);
     g_cfg_ids.mortal_hits = reg_b("mortal_hits", "[Aftermath] Non-vital fatal bleed-out hook", "Intercept non-vital killing blows (legs, arms, gut) at the engine level so victims drop into screaming bleed-out instead of instant death.", true, 26);
     g_cfg_ids.non_vital_limb_dmg = reg_b("non_vital_limb_dmg", "[Aftermath] Non-vital limb damage reduction", "Standing extremity hits take reduced HP so 2-4 foot shots drop NPCs into writhing instead of insta-killing; downed hand/foot hits soften to 20%.", true, 20);
     g_cfg_ids.fatal_cuts = reg_b("fatal_cuts", "[Aftermath] Fatal cuts", "Losing a head kills instantly; losing a limb causes bleed-out.", ini_bool("FatalCuts", true), 2);
+    g_cfg_ids.hand_foot_fatal = reg_b("hand_foot_fatal", "[Aftermath] Hand/foot loss bleed-out", "When On, losing a hand or foot also bleeds out fatally instead of leaving the victim writhing indefinitely.", false, 31);
     g_cfg_ids.dying_state = reg_b("dying_state", "[Aftermath] Injured dying state", "Maimed peds collapse, crawl, and writhe instead of going limp.", ini_bool("DyingState", true), 3);
     g_cfg_ids.walking_wounded = reg_b("walking_wounded", "[Aftermath] Walking wounded (leg limp)", "Non-lethal calf and thigh gunshots make standing NPCs visibly limp (skips story characters).", true, 24);
     g_cfg_ids.bleed_out_seconds = reg_f("bleed_out_seconds", "[Aftermath] Bleed-out duration (s)", "Seconds a maimed ped takes to bleed out.", ini_float("BleedOutSeconds", 30.0, 2.0, 120.0), 2.0, 120.0, 1.0, 1);
     g_cfg_ids.burn_seconds = reg_f("burn_seconds", "[Aftermath] Burn death duration (s)", "Seconds burning NPCs take to die (0 = vanilla, max 13 s engine cap).", ini_float("BurnSeconds", 13.0, 0.0, 13.0), 0.0, 13.0, 1.0, 20);
+    g_cfg_ids.fire_runner_chance = reg_f("fire_runner_chance", "[Aftermath] Fire runner chance (%)", "Chance that an upright burning NPC sprints frantically instead of collapsing or flailing in place (0-100%, default 85%).", 85.0, 0.0, 100.0, 5.0, 33);
     // --- Corpse Retention ---
     g_cfg_ids.keep_corpses = reg_b("keep_corpses", "[Corpses] Keep ambient corpses", "Retain nearby ambient street corpses longer before engine cleanup.", true, 18);
     g_cfg_ids.max_corpses = reg_f("max_corpses", "[Corpses] Max retained corpses", "Maximum ambient corpses retained at once (1-32; 12 recommended for dense crowds).", 12.0, 1.0, 32.0, 1.0, 19);
@@ -452,7 +478,7 @@ void register_host_config(const pv::Host* host)
     // --- Safety & Diagnostics ---
     g_cfg_ids.spare_companions = reg_b("spare_companions", "[Safety] Spare companions", "Protect Lucia, Jason, and group members.", ini_bool("SpareCompanions", true), 7);
     g_cfg_ids.spare_story = reg_b("spare_story", "[Safety] Spare story characters", "Protect persistent story characters.", ini_bool("SpareStoryCharacters", true), 8);
-    g_cfg_ids.protect_animals = reg_b("protect_animals", "[Safety] Protect pets and owners", "Make peaceful ambient pets and bonded non-hostile owners (within 2.2 m, staying protected up to 25 m while fleeing) invincible, fireproof, and no-ragdoll (leaves hostile predators, K9s, and mission dogs normal).", true, 22);
+    g_cfg_ids.protect_animals = reg_b("protect_animals", "[Safety] Protect peaceful pets", "Optional (Off by default): shields peaceful ambient dogs and cats (invincible, fireproof, no-ragdoll, flee safely if startled) while leaving mission/guard/K9 dogs, wildlife predators, and all humans normal.", false, 22);
     g_cfg_ids.logging = reg_b("logging", "[Safety] Verbose logging", "Log cuts, slow-mo, and bleed-outs to the mod log.", ini_bool("Logging", false), 9);
 }
 

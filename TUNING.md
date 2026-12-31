@@ -1,156 +1,154 @@
-# Tuning & Settings Guide
+# Tuning Guide
 
-All **56 settings** update live inside **Pause → Settings → PengVIn → Mods → Dynamic Overkill** — no game restart or file editing required.
+Every setting is in **Pause → Settings → PengVIn → Mods → Dynamic Overkill** and takes effect immediately — no restart, no file editing.
 
-**Jump to:** [Built-In Presets](#built-in-presets) · [Key Mechanics](#key-mechanics) · [Gore](#1-gore) · [Blood](#2-blood) · [Vehicles](#3-vehicles) · [Aftermath](#4-aftermath) · [Corpses](#5-corpses) · [Melee](#6-melee) · [Slow-Mo & Kill Cam](#7-slow-mo--kill-cam) · [Safety](#8-safety--diagnostics)
+**Jump to:** [Presets](#presets) · [Good to Know](#good-to-know) · [Gore](#gore) · [Blood](#blood) · [Vehicles](#vehicles) · [Aftermath](#aftermath) · [Corpses](#corpses) · [Melee](#melee) · [Slow-Mo & Kill Cam](#slow-mo--kill-cam) · [Safety](#safety)
 
 ---
 
-## Built-In Presets
+## Presets
 
-Select **`[Presets] Tuning preset`** at the top of the settings page to switch styles in one click. Changes apply immediately in-game *(back out and reopen the mod page to see updated slider numbers)*. Moving any preset-controlled slider switches the dropdown back to **`Custom`** without losing your edits.
+Choose one from **[Presets] Tuning preset** at the top of the page. It applies straight away; back out and reopen the page to see the sliders update. Moving any slider a preset controls switches the dropdown to **Custom** and keeps your changes.
 
-> **Recommended:** **`Grounded Realism`** is the default and primary playtested balance. **`Subtle`**, **`Heavy Action`**, and **`Extreme`** are provided as scaled convenience starting points with lighter playtesting — treat them as quick baselines and adjust individual sliders to taste.
+> **Grounded Realism is the default and the recommended starting point** — it's the balance the mod was built and playtested around. Subtle, Heavy Action and Extreme are scaled versions with lighter testing; treat them as starting points and adjust to taste.
 
-| PengVIn Menu Setting | Subtle | **Grounded Realism (Default & Recommended)** | Heavy Action | Extreme |
+| Setting | Subtle | **Grounded Realism** | Heavy Action | Extreme |
 | :--- | :---: | :---: | :---: | :---: |
-| `[Gore] Gunfire sensitivity` | `0.65` | **`1.0`** | `1.5` | `2.5` |
-| `[Gore] Car impact sensitivity` | `0.70` | **`1.0`** | `1.4` | `2.0` |
-| `[Gore] Car wheel-crush sensitivity` | `0.60` | **`1.0`** | `1.3` | `2.0` |
-| `[Gore] Explosion sensitivity` | `0.80` | **`1.0`** | `1.5` | `2.2` |
-| `[Gore] Melee / blade sensitivity` | `0.60` | **`1.0`** | `1.4` | `2.0` |
-| `[Blood] Global intensity` | `0.80` | **`1.5`** | `1.8` | `2.5` |
-| `[Blood] Gunshot splatter` | `0.80` | **`1.25`** | `1.5` | `2.0` |
-| `[Blood] Bleed-out trails and stump VFX` | `0.80` | **`1.25`** | `1.5` | `2.0` |
-| `[Corpses] Max retained corpses` | `8` | **`12`** | `16` | `24` |
-| `[Corpses] Retention duration (s)` | `120` | **`180`** | `240` | `300` |
-| `[Corpses] Loose gore duration (s)` | `120` | **`180`** | `240` | `300` |
-| `[Slow-Mo] Seamless slow-mo chance (%)` | `20%` | **`45%`** | `60%` | `75%` |
-| `[Slow-Mo] Kill Cam` | Off | **Off** | Off | Off |
+| [Gore] Gunfire sensitivity | 0.65 | **1.0** | 1.5 | 2.5 |
+| [Gore] Car impact sensitivity | 0.70 | **1.0** | 1.4 | 2.0 |
+| [Gore] Car wheel-crush sensitivity | 0.60 | **1.0** | 1.3 | 2.0 |
+| [Gore] Explosion sensitivity | 0.80 | **1.0** | 1.5 | 2.2 |
+| [Gore] Melee / blade sensitivity | 0.60 | **1.0** | 1.4 | 2.0 |
+| [Blood] Global intensity | 0.80 | **1.5** | 1.8 | 2.5 |
+| [Blood] Gunshot splatter | 0.80 | **1.25** | 1.5 | 2.0 |
+| [Blood] Bleed-out trails and stump VFX | 0.80 | **1.25** | 1.5 | 2.0 |
+| [Corpses] Max retained corpses | 8 | **12** | 16 | 24 |
+| [Corpses] Retention duration (s) | 120 | **180** | 240 | 300 |
+| [Corpses] Loose gore duration (s) | 120 | **180** | 240 | 300 |
+| [Slow-Mo] Seamless slow-mo chance (%) | 20 | **45** | 60 | 75 |
+| [Slow-Mo] Kill Cam | Off | **Off** | Off | Off |
 
-*(Presets never overwrite your safety toggles, vehicle crash settings, or verbose logging state.)*
-
----
-
-## Key Mechanics
-
-1. **The `1.25` gunfire realism threshold:**
-   - At **`0.05 – 1.25`**, caliber minimum chain-hit guards stay active (9mm/SMGs need `2+` hits on hands/feet; intermediate rifles need `2–5` hits depending on limb thickness; shotguns/.50 cal/snipers sever cleanly in `1–2`).
-   - Above **`1.25`** (`1.30 – 3.0`), the multi-hit guard unlocks (`min_hits = 1`) and damage thresholds divide down directly for fast action-movie dismemberment.
-2. **Blood sliders stack:** `[Blood] Gunshot splatter` and `[Blood] Bleed-out trails and stump VFX` both **multiply with `[Blood] Global intensity`**. Tune Global intensity first (`1.5` hits the exact realistic pool-radius and soak sweet spot under the `64/s` decal cap; `2.0–3.0` pushes splatter and trail density higher).
-3. **4-shell radial explosions:** `[Gore] Explosion sensitivity` scales limb probability and severity across 4 distance shells from the triangulated 3D blast center — point-blank (`<= 1.15 m` grenades/stickies · `<= 1.85 m` RPGs/cars), inner blast (`1–3` blast-facing limbs), mid shrapnel (`0–1` distal extremities), and outer fringe (wounds/knockdown only at `1.0`).
-4. **Vehicle crush scales with mass:** Under `35 mph`, wheel-crush force multiplies by vehicle class — motorcycles `0.0×` (never crush), sedans/sports `1.0×`, SUVs/vans `1.35×`, semis/heavy trucks `2.0×`.
+Presets never change your safety, vehicle crash or logging settings.
 
 ---
 
-## 1. Gore
+## Good to Know
 
-*Sensitivity sliders: `0.0` = off · `< 1.0` = harder · `1.0` = baseline · `> 1.0` = easier / more frequent.*
+- **Gunfire sensitivity has a turning point at 1.25.** Up to 1.25, guns stay true to their caliber: pistols and SMGs need several hits and only take hands or feet, rifles need a few rounds, and shotguns and snipers can take a limb in one. Above 1.25, guns stop needing multiple hits, so limbs come off much sooner — though pistols and SMGs still never take more than hands and feet.
+- **The two extra blood sliders build on Global intensity.** Gunshot splatter and Bleed-out trails multiply with it, so set Global intensity first.
+- **Explosion sensitivity changes what happens at each distance, not how far blasts reach.** Higher values mean more limbs lost at the same distance. At 1.8 and above, even distant blasts can occasionally take a hand or foot.
+- **Slow crushes depend on the vehicle.** Motorbikes and bicycles never crush limbs. SUVs and vans crush harder than cars, and trucks and buses hardest of all.
 
-| PengVIn Menu Setting | Default | Range | Notes & Sweet Spots |
+---
+
+## Gore
+
+*Sensitivity sliders: 0 turns it off, 1.0 is the default, lower makes limbs harder to take, higher makes them easier.*
+
+| Setting | Default | Range | What it does |
 | :--- | :---: | :---: | :--- |
-| **Enable Dynamic Overkill** (`enabled`) | On | On / Off | Master switch for the entire mod. |
-| **[Presets] Tuning preset** (`preset`) | Grounded Realism | 5 choices | One-click profile switcher (`Custom`, `Subtle`, `Grounded Realism`, `Heavy Action`, `Extreme`). |
-| **[Gore] Gunfire sensitivity** (`gun_gore_scale`) | `1.0` | `0.0 – 3.0` | `0.65–1.25` realistic multi-shot · `1.5–3.0` unlocks 1-hit action/extreme gore. |
-| **[Gore] Car impact sensitivity** (`car_impact_gore`) | `1.0` | `0.0 – 3.0` | Scales medium (`35–65 mph`), high (`65–110 mph`), and highway (`110+ mph`) impact permutations. |
-| **[Gore] Car wheel-crush sensitivity** (`car_crush_gore`) | `1.0` | `0.0 – 3.0` | Scales low-speed (`< 35 mph`) wheel crush alongside vehicle weight class (`< 18 mph` slow roll crushes easier than `18–34 mph` taps). |
-| **[Gore] Explosion sensitivity** (`explosion_gore`) | `1.0` | `0.0 – 3.0` | Scales the 4-shell radial blast engine (point-blank, inner, mid, and outer-extreme shells). |
-| **[Gore] Melee / blade sensitivity** (`melee_gore`) | `1.0` | `0.0 – 3.0` | Scales machete/knife cuts (and heavy blunt severs if enabled below). |
-| **[Gore] Blade dismemberment** (`blade_dismember`) | On | On / Off | Allows knives, machetes, and bladed weapons to sever limbs. |
-| **[Gore] Blunt / pistol-whip dismemberment** (`melee_dismember`) | Off | On / Off | Off prevents fists, bats, and pistol-whips from popping heads. Turn On for heavy blunt dismemberment. |
-| **[Gore] Vehicle trauma dismemberment** (`vehicle_crush_dismember`) | On | On / Off | Master toggle for both vehicle impact and wheel-crush dismemberment. |
+| Enable Dynamic Overkill | On | On/Off | Turns the whole mod on or off. |
+| [Presets] Tuning preset | Grounded Realism | 5 choices | Applies a preset (see above). |
+| [Gore] Gunfire sensitivity | 1.0 | 0–3 | How easily bullets take limbs. Up to 1.25 stays true to caliber; 1.5 and up is action-movie territory. |
+| [Gore] Car impact sensitivity | 1.0 | 0–3 | How easily cars take limbs across the 35–65, 65–110, and 110+ mph speed tiers (with varied limb combinations per hit). |
+| [Gore] Car wheel-crush sensitivity | 1.0 | 0–3 | How easily rolling over someone below 35 mph crushes a limb (slow `< 18 mph` pinning crushes easier than `18–34 mph` bumper taps, scaled by vehicle weight). |
+| [Gore] Explosion sensitivity | 1.0 | 0–3 | Scales dismemberment across the 4 blast distance zones (point-blank, inner blast-facing limbs, mid shrapnel, and outer wave). |
+| [Gore] Melee / blade sensitivity | 1.0 | 0–3 | How easily knives and machetes sever arms and legs (and blunt weapons, if enabled below). |
+| [Gore] Blade dismemberment | On | On/Off | Lets knives and machetes take limbs. |
+| [Gore] Blunt / pistol-whip dismemberment | Off | On/Off | Lets fists, bats and pistol-whips take limbs and heads. |
+| [Gore] Vehicle trauma dismemberment | On | On/Off | Lets vehicles take limbs at any speed. |
 
 ---
 
-## 2. Blood
+## Blood
 
-| PengVIn Menu Setting | Default | Range | Notes & Sweet Spots |
+| Setting | Default | Range | What it does |
 | :--- | :---: | :---: | :--- |
-| **[Blood] Enable blood overhaul** (`blood_pools`) | On | On / Off | Master switch for extra pools, growing bleed-out pools, splatter, trails, and stump VFX. |
-| **[Blood] Anatomical 7-zone wounds** (`anatomical_wounds`) | On | On / Off | Verified per-zone body wounds (head/neck, left/right chest, arms, legs) on gunshots, blades, blasts, and heavy impacts. Skips fists and non-lethal KOs. |
-| **[Blood] Global intensity** (`blood_intensity`) | `1.5` | `0.0 – 3.0` | `0.0` stock only · `0.8–1.0` subtle · **`1.5`** full pool radius & soak · `2.0–3.0` heavier splatter/trails. |
-| **[Blood] Gunshot splatter** (`gunshot_blood`) | `1.25` | `0.0 – 3.0` | Directional exit splatter on non-dismembering bullet hits (multiplies with Global intensity). |
-| **[Blood] Bleed-out trails and stump VFX** (`bleed_trail_intensity`) | `1.25` | `0.0 – 3.0` | Crawling drag smears and active bleeding stump particles (multiplies with Global intensity). |
+| [Blood] Enable blood overhaul | On | On/Off | All of the mod's extra blood: 4-stage growing bleed-out pools, directional bullet splatter, crawling drag trails, lethal bat head pools, and bleeding stumps. |
+| [Blood] Anatomical 7-zone wounds | On | On/Off | Wounds and trauma marks (gunshots, slashes, road rash, blast scorches) appear on the exact zone hit — head/neck, left/right chest, arms or legs. Skips punches and non-lethal KOs. |
+| [Blood] Global intensity | 1.5 | 0–3 | Overall amount of extra blood. 0 is the game's own blood only, 0.8–1.0 light, 1.5 default, 2–3 heavy. |
+| [Blood] Gunshot splatter | 1.25 | 0–3 | Extra spray from bullet hits that don't take a limb. |
+| [Blood] Bleed-out trails and stump VFX | 1.25 | 0–3 | Trails left by the crawling wounded, and bleeding from severed limbs. |
 
 ---
 
-## 3. Vehicles
+## Vehicles
 
-| PengVIn Menu Setting | Default | Range | Notes & Sweet Spots |
+| Setting | Default | Range | What it does |
 | :--- | :---: | :---: | :--- |
-| **[Vehicles] Preserve bailout momentum** (`exit_momentum`) | On | On / Off | Preserves real vehicle speed when bailing from a moving car before first ground contact. |
-| **[Vehicles] Crash and fall trauma** (`world_impact_damage`) | On | On / Off | 20 Hz Delta-V cabin crash, ejection, and high-speed fall trauma for human NPCs. |
-| **[Vehicles] Crash trauma on player** (`player_crash_trauma`) | Off | On / Off | Opt-in: also applies cabin crash and fall trauma to Jason/Lucia (kept Off by default so missions and stunts stay safe). |
-| **[Vehicles] Impact min speed (m/s)** (`impact_min_speed`) | `12` | `6 – 25` | Sudden speed loss needed to trigger crash/fall trauma (`12 m/s` ≈ `27 mph`; lower = more sensitive, higher = only severe crashes). |
-| **[Vehicles] Crash trauma strength** (`crash_impact_strength`) | `0.85` | `0.25 – 2.0` | Scales Delta-V cabin crash and ejection/fall impact damage (`0.4–0.6` mild bruising · **`0.85`** balanced · `1.4–2.0` lethal high-speed wrecks). |
+| [Vehicles] Preserve bailout momentum | On | On/Off | Bailing out of a moving car carries its speed with you instead of stopping dead. |
+| [Vehicles] Crash and fall trauma | On | On/Off | People in a car that crashes hard, people thrown from one, and people who fall from height take extra injury. |
+| [Vehicles] Crash trauma on player | Off | On/Off | Applies crash and fall injury to you too. Off by default so missions and stunts stay safe. |
+| [Vehicles] Impact min speed (m/s) | 12 | 6–25 | How sudden a stop has to be to count as a crash. 12 m/s is about 27 mph; lower values count smaller bumps. |
+| [Vehicles] Crash trauma strength | 0.85 | 0.25–2 | How much those crashes hurt. 0.4–0.6 mild, 0.85 default, 1.4–2 often fatal. |
 
 ---
 
-## 4. Aftermath
+## Aftermath
 
-| PengVIn Menu Setting | Default | Range | Notes & Sweet Spots |
+| Setting | Default | Range | What it does |
 | :--- | :---: | :---: | :--- |
-| **[Aftermath] Suffering overhaul** (`suffering_overhaul`) | On | On / Off | 4-stage anatomical agony audio, motion-energy matching, gunshot breath-cutoff, and pain facial moods. |
-| **[Aftermath] Muzzle awareness** (`muzzle_awareness`) | On | On / Off | Aiming a firearm closely at a conscious downed NPC triggers a terror reaction. |
-| **[Aftermath] Non-vital fatal bleed-out hook** (`mortal_hits`) | On | On / Off | Engine-level hook that routes non-vital killing blows (legs, arms, lower gut) into screaming bleed-out instead of instant death (`120 ms` pellet-spread grace; head, neck, and upper chest still kill crisply). |
-| **[Aftermath] Non-vital limb damage reduction** (`non_vital_limb_dmg`) | On | On / Off | Standing extremity shots take reduced damage (2–4 foot shots drop targets into writhing); downed hand/foot hits soften to `20%`. |
-| **[Aftermath] Fatal cuts** (`fatal_cuts`) | On | On / Off | Head/burst severs kill instantly; limb losses enter writhing or bleed-out. |
-| **[Aftermath] Hand/foot loss bleed-out** (`hand_foot_fatal`) | Off | On / Off | When On, losing a hand or foot also bleeds out fatally over `Bleed-out duration` instead of leaving the victim writhing indefinitely. |
-| **[Aftermath] Injured dying state** (`dying_state`) | On | On / Off | Maimed and severely injured targets collapse into conscious crawling/writhing instead of going limp. |
-| **[Aftermath] Walking wounded (leg limp)** (`walking_wounded`) | On | On / Off | Non-lethal calf/thigh gunshots cause standing NPCs to limp and trip sprinters (`> 4 m/s`). Skips story characters. |
-| **[Aftermath] Bleed-out duration (s)** (`bleed_out_seconds`) | `30` | `2 – 120` | `15 s` brisk · **`25–35 s`** realistic conscious pacing · `45–90 s` prolonged aftermath. |
-| **[Aftermath] Burn death duration (s)** (`burn_seconds`) | `13` | `0 – 13` | `0` vanilla timing · **`13 s`** full panic-runner + 2-beat slump-to-suffocation arc (engine max). |
-| **[Aftermath] Fire runner chance (%)** (`fire_runner_chance`) | `85%` | `0 – 100%` | Probability an upright burning NPC sprints frantically (`0%` = collapse/flail only · **`85%`** default · `100%` = all upright burn victims run). |
+| [Aftermath] Suffering overhaul | On | On/Off | 4-stage agony audio with pain/terror facial expressions: tracks live movement (loud while thrashing, gasps when still), adapts to wound zone (chest/neck lung choking, gut gasps, quiet limb moans), cuts breath mid-scream on torso shots, and mutes casual chatter. |
+| [Aftermath] Muzzle awareness | On | On/Off | Aiming a firearm closely at a conscious wounded NPC triggers a panicked terror scream and grimace. |
+| [Aftermath] Non-vital fatal bleed-out hook | On | On/Off | A killing shot to the leg, arm or lower gut drops them into a 30 s crawling bleed-out instead of instant death. Head, neck and upper-chest shots still kill on the spot. |
+| [Aftermath] Non-vital limb damage reduction | On | On/Off | Extremity shots take slightly reduced damage so 2–4 foot or leg hits drop standing targets into conscious writhing rather than instant death. |
+| [Aftermath] Fatal cuts | On | On/Off | Losing the head, or being blown apart, kills instantly; losing a limb collapses them immediately into writhing or bleed-out (never standing on a missing leg). |
+| [Aftermath] Hand/foot loss bleed-out | Off | On/Off | On: losing a hand or foot is also fatal over the bleed-out time. Off: they survive, writhing. |
+| [Aftermath] Injured dying state | On | On/Off | Badly hurt people stay conscious, crawling and writhing, instead of lying limp. |
+| [Aftermath] Walking wounded (leg limp) | On | On/Off | Non-lethal leg shots make standing NPCs limp, and trip sprinting targets into a tumble. |
+| [Aftermath] Bleed-out duration (s) | 30 | 2–120 | How long a fatally wounded person stays conscious and bleeds out. 15 brisk, 25–35 realistic, 45 and up drawn out. |
+| [Aftermath] Burn death duration (s) | 13 | 0–13 | How long burning people last (Molotovs never pop heads). 0 is stock timing; 13 gives the full staggered panic run, limp slump, and seared-airway suffocation arc. |
+| [Aftermath] Fire runner chance (%) | 85 | 0–100 | Chance a burning person sprints in panic rather than collapsing or flailing on the spot. |
 
 ---
 
-## 5. Corpses
+## Corpses
 
-| PengVIn Menu Setting | Default | Range | Notes & Sweet Spots |
+| Setting | Default | Range | What it does |
 | :--- | :---: | :---: | :--- |
-| **[Corpses] Keep ambient corpses** (`keep_corpses`) | On | On / Off | Holds nearby ambient bodies longer before engine cleanup. |
-| **[Corpses] Max retained corpses** (`max_corpses`) | `12` | `1 – 32` | **`12`** keeps downtown pedestrian spawns healthy; `16–24` for large gunfight scenes. |
-| **[Corpses] Retention duration (s)** (`corpse_seconds`) | `180` | `10 – 900` | `120 s` quick cleanup · **`180 s`** (3 min) default · `300–600 s` extended aftermath. |
-| **[Corpses] Retention range (m)** (`corpse_range`) | `110` | `40 – 250` | Distance before retained corpses release so distant blocks keep spawning normally (`90–120 m` recommended). |
-| **[Corpses] Loose gore duration (s)** (`gore_seconds`) | `180` | `0 – 600` | How long detached gore pieces (fingers, toes, eyes, brain, bones, muscle, chunks) stay on the ground (`0` = stock lifetime, **`180 s`** matches corpse retention). |
+| [Corpses] Keep ambient corpses | On | On/Off | Keeps nearby bodies around longer before the game cleans them up. |
+| [Corpses] Max retained corpses | 12 | 1–32 | How many bodies to keep. 12 is safe for busy streets; 16–24 suits big shootouts. |
+| [Corpses] Retention duration (s) | 180 | 10–900 | How long each body is kept. |
+| [Corpses] Retention range (m) | 110 | 40–250 | Bodies further away than this are released, so the world keeps populating normally. |
+| [Corpses] Loose gore duration (s) | 180 | 0–600 | How long severed pieces (fingers, toes, eyes, brain, bones, muscle, chunks) stay on the ground. 0 is the game's own timing. Works even with Keep ambient corpses off. |
 
 ---
 
-## 6. Melee
+## Melee
 
-| PengVIn Menu Setting | Default | Range | Notes & Sweet Spots |
+| Setting | Default | Range | What it does |
 | :--- | :---: | :---: | :--- |
-| **[Melee] Progressive facial injuries** (`melee_facial_injuries`) | On | On / Off | Stacks verified bruising decals on head strikes during fistfights and blunt melee. |
-| **[Melee] Impact hit-stop** (`melee_hitstop`) | On | On / Off | Brief micro-slowdown on landed melee blows without interrupting controls. |
-| **[Melee] Hit-stop strong hits only** (`hitstop_strong_only`) | On | On / Off | Fires hit-stop only on heavy/killing hits rather than light jabs. |
-| **[Melee] Strong hit threshold** (`hitstop_strong_threshold`) | `20` | `1 – 100` | Minimum raw melee damage needed when `Strong hits only` is On (`15–25` recommended). |
-| **[Melee] Hit-stop duration (ms)** (`hitstop_duration_ms`) | `30` | `10 – 150` | `20–35 ms` snappy punch · `50–80 ms` heavy cinematic impact. |
-| **[Melee] Hit-stop speed (%)** (`hitstop_scale_pct`) | `25%` | `5 – 90%` | Lower = harder freeze frame (`15–30%` recommended). |
-| **[Melee] Hit-stop cooldown (ms)** (`hitstop_cooldown_ms`) | `400` | `0 – 2000` | Minimum gap between hit-stop pulses (`300–500 ms` keeps combos fluid). |
+| [Melee] Progressive facial injuries | On | On/Off | Faces bruise and bleed more as a fight goes on. |
+| [Melee] Impact hit-stop | On | On/Off | A split-second pause on landed punches and blunt hits, for extra weight. |
+| [Melee] Hit-stop strong hits only | On | On/Off | Pause only on heavy hits, not every jab. |
+| [Melee] Strong hit threshold | 20 | 1–100 | How hard a hit has to be to count as strong. 15–25 works well. |
+| [Melee] Hit-stop duration (ms) | 30 | 10–150 | Length of the pause. 20–35 feels snappy; 50–80 heavy and cinematic. |
+| [Melee] Hit-stop speed (%) | 25 | 5–90 | Game speed during the pause. Lower is closer to a freeze-frame. |
+| [Melee] Hit-stop cooldown (ms) | 400 | 0–2000 | Minimum gap between pauses, so combos stay fluid. |
 
 ---
 
-## 7. Slow-Mo & Kill Cam
+## Slow-Mo & Kill Cam
 
-| PengVIn Menu Setting | Default | Range | Notes & Sweet Spots |
+| Setting | Default | Range | What it does |
 | :--- | :---: | :---: | :--- |
-| **[Slow-Mo] Seamless kill slow-mo** (`seamless_slowmo`) | On | On / Off | Smooth kill slowdown without moving your camera (active while Kill Cam is Off). |
-| **[Slow-Mo] Seamless slow-mo chance (%)** (`seamless_slowmo_chance`) | `45%` | `0 – 100%` | `20–30%` subtle · **`45%`** balanced · `60–80%` frequent action slow-mo. |
-| **[Slow-Mo] Kill Cam** (`kill_cam`) | Off | On / Off | Cinematic camera pan / long-shot fly-in on qualifying kills. |
-| **[Slow-Mo] Kill Cam while driving** (`kill_cam_driving`) | Off | On / Off | Keep Off so driving kills don't pull the camera away while steering. |
-| **[Slow-Mo] Speed** (`kill_slowmo_speed`) | `0.25` | `0.05 – 1.0` | `0.15–0.25` dramatic · `0.35–0.50` lighter tactical dip. |
-| **[Slow-Mo] Duration (s)** (`slowmo_seconds`) | `0.65` | `0.10 – 3.0` | Hold time before easing back (`0.4–0.8 s` feels tight). |
-| **[Slow-Mo] Recovery (s)** (`slowmo_recover`) | `0.25` | `0.05 – 2.0` | Smooth ramp back to normal speed (`0.20–0.35 s` feels seamless). |
-| **[Slow-Mo] Cooldown (s)** (`slowmo_cooldown`) | `2.0` | `0 – 30` | Delay after recovery before another slow-mo can trigger. |
-| **[Slow-Mo] Range (m)** (`killcam_range`) | `60` | `10 – 200` | Max distance for driving, explosion, and bleed-out slow-mo (gunshots have no range limit). |
+| [Slow-Mo] Seamless kill slow-mo | On | On/Off | Kills sometimes slow time briefly, without moving your camera. |
+| [Slow-Mo] Seamless slow-mo chance (%) | 45 | 0–100 | How often that happens. 20–30 rare, 45 default, 60–80 frequent. |
+| [Slow-Mo] Kill Cam | Off | On/Off | A cinematic camera that shows the victim on qualifying kills, in place of seamless slow-mo. |
+| [Slow-Mo] Kill Cam while driving | Off | On/Off | Allows the kill cam while you drive. Best left off so it never takes the camera while you're steering. |
+| [Slow-Mo] Speed | 0.25 | 0.05–1 | Game speed during slow-mo. 0.15–0.25 dramatic, 0.35–0.5 subtle. |
+| [Slow-Mo] Duration (s) | 0.65 | 0.1–3 | How long slow-mo holds. |
+| [Slow-Mo] Recovery (s) | 0.25 | 0.05–2 | How smoothly it eases back to normal speed. |
+| [Slow-Mo] Cooldown (s) | 2 | 0–30 | Minimum time before slow-mo can trigger again. |
+| [Slow-Mo] Range (m) | 60 | 10–200 | Furthest distance for driving, explosion and bleed-out slow-mo. Gunshot kills count at any distance. |
 
 ---
 
-## 8. Safety & Diagnostics
+## Safety
 
-| PengVIn Menu Setting | Default | Notes |
+| Setting | Default | What it does |
 | :--- | :---: | :--- |
-| **[Safety] Spare companions** (`spare_companions`) | On | Protects Lucia, Jason, and group companions from mod dismemberment, wounds, and bleed-outs. |
-| **[Safety] Spare story characters** (`spare_story`) | On | Protects persistent story/mission characters. Recommended On for story play. |
-| **[Safety] Protect peaceful pets** (`protect_animals`) | Off | **Optional (Off by default).** Shields peaceful ambient dogs and cats (invincible, fireproof, no-ragdoll, and sent fleeing safely if startled during nearby chaos). Never makes human NPCs invincible and leaves hostile predators, guard/police K9s, and mission animals completely normal. |
-| **[Safety] Verbose logging** (`logging`) | Off | Writes detailed hit, blast, wound, audio, fire, and bleed-out logs to PengVIn's mod log. Keep Off during normal play; enable only when debugging. |
+| [Safety] Spare companions | On | Your partner (Lucia or Jason) and your group are left out of the mod's dismemberment and bleed-outs. |
+| [Safety] Spare story characters | On | Story characters are left out too. Keep this on for story play. |
+| [Safety] Protect peaceful pets | Off | Optional. Makes peaceful pet dogs and cats invincible, fireproof, blast-ragdoll-proof, and pass-through to your car, and sends them fleeing instead of biting if startled. Guard dogs, police K9s, wild predators, mission animals, and all people are unaffected. |
+| [Safety] Verbose logging | Off | Writes a detailed log of every hit, for troubleshooting. Leave off for normal play. |

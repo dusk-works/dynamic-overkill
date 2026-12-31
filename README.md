@@ -1,113 +1,131 @@
 # Dynamic Overkill
 
-**A dynamic gore, trauma, suffering audio, fire, and combat aftermath overhaul for PengVIn (Linux).**
+**A gore, injury, audio, fire, and combat aftermath overhaul for PengVIn where every fight plays out differently** — driven by weapon caliber, blast distance, vehicle weight and speed, and where each shot actually lands. Tune all 56 settings live from the in-game mod menu.
 
-Designed to replace static, repetitive gore triggers with **systemic variation**: caliber-based multi-shot ballistics with organic per-ped variance, a 4-shell radial blast engine, a 5-tier vehicle crash & injury-permutation engine, directional severed-limb physics, 7-zone anatomical wounds, motion-reactive 4-stage suffering audio, persistent loose gore & expanding blood pools, and frantic fire runners — all tunable live in-game via **one-click presets** and **56 PengVIn sliders and toggles** from subtle realism to extreme carnage.
-
----
-
-## Why "Dynamic"?
-
-Most gore mods rely on rigid single-hit thresholds — cross a number, get the exact same canned result every time. **Dynamic Overkill** drives every subsystem from live physical context so no two encounters play out identically:
-
-- **Caliber & durability dynamics:** Weapons follow per-class ballistic tables with `±25%` per-ped limb durability variance, adjacent-segment structural spillover, wound decay on living targets, and geometric shotgun spread cones that can catch aligned limbs at close range.
-- **4-shell radial blast physics:** Explosions triangulate the exact 3D detonation center, sort each target's limbs by blast proximity, and progress organically from point-blank overpressure to directional inner-shell limb loss, mid-range distal shrapnel, and outer-fringe concussion — with separate profiles for grenades/sticky bombs vs. RPGs and car blasts.
-- **Vehicle crash, bailout & injury permutations:** Impacts evaluate **five speed tiers**, **vehicle weight class** (bikes, sedans, SUVs/vans, heavy semis), **20 Hz Delta-V cabin/world trauma**, **bailout momentum preservation**, and an energy-weighted anatomical depth generator that rolls distinct limb/head combinations rather than binary outcomes.
-- **Engine-level bleed-out & motion-reactive audio:** Non-vital lethal hits (legs, arms, lower gut) are intercepted at the engine level into 30 s conscious screaming bleed-outs (while head, neck, and upper-chest shots kill crisply with zero sponginess). Suffering audio tracks real physical bone movement energy, cuts breath mid-scream on follow-up torso hits, and reacts to close-range muzzle aim.
-- **Staggered crowd fire behavior:** Burning crowds de-synchronize naturally, launching frantic **fire runners** (`85%`) alongside staggered collapses that fade through a 2-beat slump-to-suffocation arc.
-- **One-click presets & live tuning (subtle to extreme):** Pick a built-in preset (*Subtle*, ***Grounded Realism*** *(default & recommended)*, *Heavy Action*, *Extreme*) or fine-tune all **56 sliders and toggles** live inside PengVIn with no restart or INI edits.
-
-> **See [TUNING.md](TUNING.md)** for preset breakdowns, key mechanics, and exact references for all 56 parameters.
+Dynamic Overkill is a standalone fork of Overkill VI and Brutal Overkill built around one principle: **no two hits should feel canned**. Guns don't all hit the same, grenades don't vaporize everyone inside a magic circle, a 20 mph bumper tap isn't a highway wreck, and wounded people don't just drop silent on the spot.
 
 ---
 
-## How Dynamic Overkill Compares
+## How It Compares at a Glance
 
-| Feature | Vanilla | Stock Overkill | **Dynamic Overkill (`v1.1.2`)** |
+| Area | Vanilla | Stock Overkill | **Dynamic Overkill (`v1.1.2`)** |
 | :--- | :--- | :--- | :--- |
-| **Ballistic dismemberment** | Rare / scripted | Single-hit % threshold | **Caliber round-count engine** with per-ped variance, adjacent-segment spillover, shotgun spread cones, and living + post-mortem parity |
-| **Explosions & blasts** | Ragdoll / intact | Basic burst / partial | **4-shell radial + blast-facing engine** with 3D blast triangulation, per-limb proximity sorting, and grenade vs. heavy-blast profiles |
-| **Vehicle crashes & crush** | Standard ragdoll | High-speed / Delta-V | **5-tier speed & weight-class engine** + anatomical depth permutations + **bailout momentum & 20 Hz Delta-V cabin/world trauma** |
-| **Non-vital bleed-out & aftermath** | Quick death / silent pass-out | Basic writhing / 5 s hold | **Zero-sponge engine bleed-out hook (`120 ms`)**, 30 s conscious writhing HP pacing, walking-wounded limps, and muzzle-awareness terror |
-| **Suffering audio & faces** | Stock casual barks mixed in | Vanilla audio | **Motion-energy-matched 4-stage agony audio** (chest/gut/limb-aware), gunshot breath-cutoff, and pain facial moods |
-| **Blood, wounds & loose gore** | Basic decals / short PTFX | Static pools / loose gore | **7-zone anatomical wounds**, **4-stage growing bleed-out pools**, directional splatter, crawling trails, stump VFX, and **persistent loose gore (`0–600 s`)** |
-| **Fire & Molotovs** | Drop in place & wiggle | Vanilla fire | **Panic fire runners (`85%`)**, staggered crowd timing, and 2-beat slump-to-suffocation burnout |
-| **Fistfights & blunt melee** | Non-lethal KOs | Blunt hits can blow off heads | **No pistol-whip / fist explosions** (optional blunt toggle), progressive facial bruising, impact hit-stop, and **honor-safe non-lethal KOs** |
-| **Live customization** | None | INI / basic toggles | **One-click PengVIn presets** + **56 live sliders & toggles** (`0–3.0×`) without restarting |
-| **Optional safety toggles** | None | Story / companions | Story & companion protection + **optional** toggle (Off by default) to shield peaceful ambient pets |
+| **Gunfire & calibers** | Rare / scripted | Single-hit health % cutoff | **Multi-shot caliber wear**, per-person toughness (`±25%`), close-range **multi-limb shotgun blasts**, and living + corpse parity |
+| **Explosions** | Ragdoll / intact | Fixed radius full-body burst | **4 distance zones** — point-blank burst, inner blast-facing limb loss, mid shrapnel, and outer knockdown (separate grenade vs. RPG profiles) |
+| **Vehicles & crashes** | Standard ragdoll | High-speed / crash damage | **5 speed tiers**, **vehicle weight-class wheel crushes** (bikes never crush, trucks crush at `2×`), varied crash limb combinations, bailout speed, and cabin/ejection trauma |
+| **Wounded bleed-outs** | Quick death / silent pass-out | Basic writhing / short hold | **30 s conscious crawling bleed-out** on fatal leg/arm/gut shots (instant head/neck/upper-chest kills), **limping & tripped sprinters**, and **muzzle-aim terror** |
+| **Agony audio & faces** | Casual street lines mixed in | Vanilla audio | **4-stage suffering audio** matched to movement (loud thrashing → soft gasps) and wound zone (chest choking, gut gasps, quiet limb moans), **torso-shot breath-cutoff**, and pain/terror expressions |
+| **Blood, wounds & gore** | Basic decals / brief pieces | Static pools / loose gore | **7-zone body wounds**, **4-stage expanding bleed-out pools**, directional exit splatter, crawling drag trails, bleeding stumps, and **persistent loose gore (`0–600 s`) + 12 retained bodies** |
+| **Fire & Molotovs** | Drop in place & flail | Vanilla fire | **Staggered panic fire runners (`85%`)**, no Molotov head explosions, and **2-beat limp collapse → suffocation** burnout |
+| **Blades, bats & fists** | Non-lethal KOs | Blunt hits & pistol-whips can pop heads | Clean blade cuts (no machete head balloons), **lethal bat head pools**, **honor-safe KOs** (no puddle or murder penalty), progressive facial bruising, and hit-stop |
+| **Live customization** | None | INI / basic toggles | **One-click presets** (*Grounded Realism* default) + **56 live PengVIn sliders & toggles** (`0–3×`) with no restart |
+| **Story & pet safety** | None | Story / companions | Partner, group & story protection + **optional** peaceful-pet shield (`Off` by default: invincible, car pass-through, flees safely if startled) |
 
 ---
 
-## Key Features
+## What You'll Notice in Play
 
-### Dynamic Ballistics, Directional Limb Physics & Blades
-- **Caliber round-count model (living + post-mortem):** Pistols and SMGs chew structural durability across adjacent limb segments over multiple hits (`±25%` organic per-ped variance and `8–12 s` wound decay on living targets), while shotguns, battle rifles, and snipers deliver decisive anatomical trauma.
-- **Directional limb impulse & spin:** Severed limbs fly and tumble in world space along the actual shot line, car velocity, or triangulated blast vector — while blade cuts and low-speed wheel crushes drop cleanly at the cut.
-- **Geometric shotgun spread:** Point-blank buckshot (`<= 4 m`) can carry into adjacent forearm/calf segments, and within `9 m` checks whether a second aligned limb sits inside the physical aim-ray spread cone.
-- **Dedicated blade & blunt controls:** Machetes and knives lacerate and sever cleanly with blood soak and wound VFX; pistol-whips and punches won't accidentally explode heads (with an optional blunt-dismemberment toggle).
-- **Scale from realistic to extreme:** Keeping `Gunfire sensitivity <= 1.25` preserves realistic multi-shot caliber guards; raising it above `1.25` unlocks single-hit action/arcade dismemberment up to `3.0×`.
+### Guns, Calibers & Multi-Limb Shotgun Blasts
+- **True caliber behavior (living and dead):** 9mm pistols and SMGs wear a limb down over several hits and only ever take hands or feet — never heads or thighs. Intermediate and battle rifles chew through arms and legs over sustained bursts. Bolt-action snipers and `.50 cal` rifles sever decisively at range.
+- **Close-range multi-limb shotgun blasts:** A close 12-gauge blast can catch **both aligned or crossed legs (or arms) in a single spread cone**, or carry damage from a blown-off hand or foot straight up into the forearm or calf.
+- **Per-person toughness & shared limb wear:** Every NPC has slight natural durability variation (`±25%`), bursts walking up a moving leg or arm pool structural damage across neighboring segments, and wounds slowly recover on living fighters while staying permanent on corpses.
+- **Seamless post-mortem shooting & outfit fallback:** Corpses of any age respond to gunfire under the exact same caliber rules as living targets. If long sleeves or pants block a mid-limb split, heavy calibers cleanly take the whole arm or leg instead of silently failing.
+- **Directional limb physics:** Severed parts fly and tumble along the shot, blast, or car direction — while blade cuts and slow wheel crushes drop cleanly where cut.
 
-### 4-Shell Radial + Blast-Facing Explosion Engine
-- Triangulates the exact 3D blast origin and ranks every ped's 4 limbs by physical proximity to the detonation:
-  - **Point-blank (`<= 1.15 m` grenades/stickies · `<= 1.85 m` RPGs/car blasts):** Catastrophic multi-limb loss or full-body burst only when standing right on top of the charge.
-  - **Inner shell (`1.15–2.8 m` / `1.85–3.4 m`):** Severs `1–3` blast-facing limbs with distance-weighted depth instead of automatic bare-torso vaporization; survivors drop into screaming bleed-out.
-  - **Mid shell (`2.8–5.2 m` / `3.4–5.8 m`):** Organic mix of distal blast-facing extremity losses (feet/hands/calves/forearms) and intact shrapnel-wounded survivors.
-  - **Outer fringe (`> 5.2 m`):** Knockdown, blast marks, and 7-zone wounds without dismemberment at default `1.0`.
+### 4-Zone Distance-Graded Explosions
+- **No binary "bare torso" cutoff:** Every explosion locates the exact 3D blast center, ranks each victim's limbs by which side faced the charge, and grades injuries across **four distance zones**:
+  1. **Point-blank:** Standing right on the charge tears multiple limbs or the whole body apart.
+  2. **Inner blast:** Severs 1–3 blast-facing limbs at varying depths and drops survivors into screaming bleed-out.
+  3. **Mid shrapnel:** Occasional lost hand, foot, forearm, or calf facing the blast alongside intact shrapnel-wounded survivors.
+  4. **Outer wave:** Knockdown, blast scorches, and body wounds without dismemberment (distant shrapnel severs unlock on Extreme).
+- **Separate charge profiles:** Frag grenades and safe-cracking sticky bombs use tighter close-quarters zones than RPGs and exploding cars.
 
-### Vehicle Trauma, Bailout Momentum & Delta-V Crash Engine
-- **Weight-class wheel crush (`< 35 mph`):** Low-speed run-overs scale crush force by vehicle mass — motorcycles/bicycles never crush (`0.0×`), sedans/sports sit at `1.0×`, SUVs/vans/pickups crush at `1.35×`, and semis/heavy trucks crush at `2.0×`, with stricter guards on `18–34 mph` bumper taps.
-- **Multi-tier impact physics (`35–65`, `65–110`, `110+ mph`):** Energy-weighted anatomical depth permutations roll distinct combinations across proximal, mid, and distal limb segments plus head trauma at highway speeds.
-- **Bailout momentum & cabin/fall trauma:** Preserves real horizontal car velocity when bailing from a moving vehicle before ground contact, and applies 20 Hz Delta-V cabin crash and high-speed ejection/fall trauma for human NPCs (player crash trauma off by default for mission safety, opt-in via toggle).
+### 5-Tier Vehicle Speed, Weight Classes & Crash Variety
+- **Weight-based slow wheel crushes (`< 35 mph`):** Motorbikes and bicycles never crush limbs. Cars require real pinning under the tires (`< 18 mph` slow rolls crush easier, while `18–34 mph` bumper taps are guarded against popping limbs off). Muscle cars, SUVs/vans, buses, and heavy semi-trucks crush progressively harder up to `2×`.
+- **Varied high-speed crash permutations (`35–65`, `65–110`, `110+ mph`):** Instead of repeating the same severed leg on every hit, medium-, high-, and highway-speed impacts roll speed-weighted combinations across feet, calves, thighs, hands, forearms, arms, and (at high speeds) heads.
+- **Bailout momentum, cabin wrecks & ejections:** Bailing out of a moving car preserves your real forward speed instead of stopping on a dime. Hard cabin crashes, windshield ejections, and high-speed falls injure NPCs with road-rash trauma (with an opt-in toggle for the player, kept off by default for mission safety).
 
-### Engine-Level Bleed-Out, Suffering Audio, Walking Wounded & Muzzle Awareness
-- **Zero-sponge non-vital bleed-out hook:** Intercepts non-vital killing blows (legs, arms, lower gut) at the engine level so shotgun foot/leg blasts drop targets into 30 s screaming bleed-out instead of instant engine death — using a tight `120 ms` pellet-spread grace window while keeping head, neck, and upper-chest (`Spine2`/`Spine3`) kills crisp and immediate.
-- **4-stage anatomical suffering overhaul:** Silences out-of-place casual barks on maimed/bleeding NPCs and drives chest-, gut-, arterial-, and limb-aware agony audio matched to live bone movement energy, paired with pain facial moods and **gunshot breath-cutoff** on follow-up torso hits.
-- **Walking wounded & muzzle awareness:** Non-lethal calf/thigh gunshots make standing NPCs visibly limp (and trip sprinters); aiming a firearm directly at a conscious downed NPC at close range triggers a terror reaction.
+### Crawling Bleed-Outs, Anatomical Agony Audio & Muzzle Terror
+- **Zero-sponge non-vital bleed-out:** Fatal hits to legs, arms, or the lower gut are caught at the engine level so victims collapse into a **30-second conscious crawling bleed-out** instead of dying instantly — while head, neck, and upper-chest shots still kill crisply on the spot.
+- **4-stage anatomical suffering audio:** Dying chatter and out-of-place street barks are muted and replaced with a 4-stage agony progression (initial shock → writhing agony → fading gasps → final death cry that finishes naturally instead of cutting off mid-breath, paired with **pain and terror facial expressions**):
+  - **Movement-matched:** Loud screaming while thrashing on the ground automatically softens into weak gasps once their body goes still.
+  - **Wound-specific Stage 3:** Chest and neck wounds choke and rasp with fluid in the lungs; gut wounds gasp for air; limb-only wounds fade into quiet moans and whispers.
+  - **Gunshot breath-cutoff:** Shooting a screaming downed NPC in the torso knocks the wind right out of their scream into stunned silence or a winded gasp.
+- **Muzzle-aim terror:** Pointing a firearm closely at a conscious wounded NPC triggers a panicked terror reaction and facial grimace.
+- **Walking wounded & tripped sprinters:** Non-lethal leg shots make standing NPCs visibly limp — and shooting a sprinting target in the leg trips them mid-run.
+- **Grounded extremity balance:** 2–4 foot or leg shots drop standing targets into conscious writhing (never leaving them standing on a missing leg or climbing onto a vehicle). Losing a hand or foot leaves them alive and writhing by default (optional fatal bleed-out toggle available).
 
-### 7-Zone Wounds, Multi-Layer Blood, Persistent Loose Gore & Corpses
-- **7-zone anatomical wounds:** Applies verified per-zone body wounds (head/neck, left/right chest, arms, legs) across bullets, blades, blasts, and heavy impacts while strictly skipping fists and non-lethal KOs.
-- **Independent blood sliders (`0.0×–3.0×`):** Tune global intensity, directional bullet exit splatter, and crawling bleed trails / active stump VFX independently, paired with **4-stage growing bleed-out pools**.
-- **Persistent loose gore & corpse retention:** Detached gore pieces (fingers, toes, eyes, brain, bones, muscle, chunks) remain on the ground for `180 s` by default (up to `600 s`), alongside up to `12` retained street corpses (`180 s` / `110 m`, tunable up to `32` / `900 s`).
+### Panic Fire Runners & 2-Beat Suffocation Burnout
+- **Molotovs burn, never detonate heads:** Fire bombs ignite cleanly without triggering explosive dismemberment, and bullets or cars still kill burning NPCs normally.
+- **Staggered panic fire runners (`85%` default):** Ignited crowds snap out of frozen ambient poses, break into frantic sprints at staggered timings so crowds never animate or drop in unison, and collapse through a **2-beat burnout** — first slumping limp as full-lung screaming stops, then breathing seared-airway suffocation gasps before death.
 
-### Fire & Molotov Overhaul
-- Burning NPCs dynamically roll into frantic **panic fire runners (`85%`)** with staggered crowd timing so ignited crowds never animate in unison, followed by a **2-beat slump-to-suffocation** burnout arc (`0–13 s` tunable).
+### Blades, Baseball Bats & Honor-Safe Fistfights
+- **Clean blade dismemberment:** Machetes, cleavers, and knives sever arms, hands, and legs cleanly (without comical head explosions on downward chops), leaving slash lacerations, blood soak, and active bleeding wounds.
+- **Heavy blunt kills vs. clean fistfight KOs:** Punches, pistol-whips, and bats won't blow heads off unless you opt into blunt dismemberment. **Non-lethal fistfight and blunt knockouts stay clean** — no blood puddle and no psycho/murder honor penalty — while an actual **lethal** baseball bat, hammer, or crowbar blow drops a pool of blood right beneath the victim's head once they hit the ground.
+- **Fistfight feel:** Progressive facial bruising as a brawl goes on, plus crisp impact hit-stop on strong blows.
 
-### Melee Trauma, Hit-Stop, Slow-Mo & Safety
-- Progressive melee facial bruising decals, crisp impact hit-stop, and **honor-safe non-lethal KOs** (unarmed/blunt KOs stay at `10 HP` with no blood puddles or murder honor penalties).
-- **Seamless Kill Slow-Mo** on by default (no camera hijack), plus optional cinematic **Kill Cam** with a **Kill Cam while driving** toggle.
-- Automatically spares Lucia, Jason, group companions, and persistent story characters.
-- **Optional ambient pet toggle (`Protect peaceful pets`, Off by default):** When enabled, shields peaceful ambient dogs and cats (invincible, fireproof, no-ragdoll, and gently sent fleeing if startled during nearby chaos) while leaving all humans, hostile predators, guard/police K9s, and mission animals completely normal.
+### Expanding Blood Pools, 7-Zone Wounds & Persistent Aftermath
+- **4-stage growing bleed-out pools:** Settled gunshot and blade victims slowly expand blood pools beneath the wound over 24 seconds (full arterial pools for neck, chest, and thigh wounds; smaller pools for forearms and calves), alongside **directional bullet exit splatter**, **crawling blood drag trails**, and **active bleeding stumps**.
+- **7-zone body wounds & trauma decals:** Wounds appear on the exact body zone hit (head/neck, left/right chest, arms, legs) alongside road rash, blade cuts, blast scorches, and blood soak — strictly skipping punches and non-lethal KOs.
+- **Persistent loose gore & smart corpse retention:** Detached gore pieces (fingers, toes, eyes, brain, bones, muscle, chunks) stay on the ground for 3 minutes by default (up to 10 minutes), alongside up to 12 nearby bodies (`180 s`, auto-releasing beyond `110 m` so driving across town never starves street spawns).
+- **Seamless slow-mo & driving-safe Kill Cam:** Optional brief kill slow-mo that never steals your camera, plus a cinematic Kill Cam with its own **Kill Cam while driving** switch (off by default so steering is never hijacked).
+
+---
+
+## Make It Yours (Presets & 56 Live Settings)
+
+Every setting lives in **Pause → Settings → PengVIn → Mods → Dynamic Overkill** and updates immediately in game — no restart, no INI editing (custom `.ini` overrides are also preserved across updates in PengVIn's mod data folder).
+
+| Preset | What it feels like |
+| :--- | :--- |
+| **Subtle** | Restrained dismemberment and lighter blood. |
+| **Grounded Realism** *(default & recommended)* | The primary balance the mod was built and extensively playtested around. |
+| **Heavy Action** | Unlocks faster action-movie dismemberment, heavier blood, and longer aftermath. |
+| **Extreme** | Maximum carnage, distant blast shrapnel, and 24-corpse battlefields. |
+
+> **Note:** **Grounded Realism** is the recommended, thoroughly playtested baseline. *Subtle*, *Heavy Action*, and *Extreme* are scaled convenience starting points with lighter playtesting — pick one and tweak any individual slider to taste. See **[TUNING.md](TUNING.md)** for the full plain-English guide to all 56 settings.
+
+### Story & Pet Safety
+- **Story-safe by default:** Your partner (Lucia or Jason), group companions, and story characters are automatically protected from mod dismemberment and bleed-outs.
+- **Optional peaceful pet protection (`Off` by default):** For players who want it, enabling `[Safety] Protect peaceful pets` makes ambient pet dogs and cats invincible, fireproof, blast-ragdoll-proof, and immune to your car's collision (while gently sending startled pets fleeing instead of biting you if their owner goes down nearby). Guard dogs, police K9s, wild predators, mission animals, and all humans stay completely normal.
+
+---
+
+## Choosing Between Gore Mods
+
+Dynamic Overkill, Overkill VI, Brutal Overkill, and Enhanced Gore all handle dismemberment — **enable only one at a time**:
+
+- **Overkill VI:** Classic single-hit weapon thresholds, optional player and animal gore, and fly-in kill cams.
+- **Brutal Overkill:** Staged locational trauma, compound-fracture mangled limbs, and functional combat maiming (disarms and aim penalties).
+- **Enhanced Gore:** Custom 3D torso-dent and intestine meshes with its own hotkey menu.
+- **Dynamic Overkill:** Multi-shot caliber wear & multi-limb shotgun cones, 4-zone radial blasts, 5-tier speed & weight-class vehicle crushes with per-hit crash variety, 4-stage movement- & wound-reactive agony audio with breath-cutoff and muzzle terror, panic fire runners with suffocation collapse, 4-stage growing blood pools, one-click presets + 56 live PengVIn sliders, and human-only combat (no animal gore).
 
 ---
 
 ## Installation (PengVIn on Linux)
 
-> **Important:** Disable stock **Overkill VI** and **Brutal Overkill** before enabling **Dynamic Overkill** so two dismemberment mods do not run side by side.
+> **Important:** Disable Overkill VI, Brutal Overkill, and Enhanced Gore before enabling Dynamic Overkill.
 
-### Option 1 — Install Directly Inside PengVIn (Recommended)
-1. Open PengVIn → **Mods → Browse → Sources**.
-2. Add this repository URL:
-   ```text
-   https://github.com/dusk-works/dynamic-overkill
-   ```
-3. Install and enable **Dynamic Overkill** (requires `g++` for C++20 compilation).
+### Option 1 — Install inside PengVIn (recommended)
+1. Open PengVIn → **Mods → Browse** (or add `https://github.com/dusk-works/dynamic-overkill` under **Sources**).
+2. Install and enable **Dynamic Overkill** (needs `g++` 12+ to build from source).
 
-### Option 2 — Manual Prebuilt Release Zip (No Compiler Needed)
+### Option 2 — Prebuilt release zip (no compiler needed)
 1. Download `dynamic-overkill-v1.1.2-linux-x86_64.zip` from the [Releases](https://github.com/dusk-works/dynamic-overkill/releases) page.
-2. Extract the `dynamic-overkill/` folder into your PengVIn mods directory (`~/.local/share/PengVIn/mods/dynamic-overkill/`).
-3. Enable **Dynamic Overkill** in PengVIn → **Mods**, launch the game, and tune via **Pause → Settings → PengVIn → Mods → Dynamic Overkill** — pick a one-click preset or adjust any of the 56 live settings. See [TUNING.md](TUNING.md) for the full reference.
+2. Extract the `dynamic-overkill/` folder into your PengVIn mods folder (`~/.local/share/PengVIn/mods/dynamic-overkill/`).
+3. Enable **Dynamic Overkill** in PengVIn → **Mods**, launch the game, and open **Pause → Settings → PengVIn → Mods → Dynamic Overkill**.
 
 ### Requirements
-- **Title build `1.0.2.1`**
-- **PengVIn `0.3.x`** (Mod ABI `1.x`, Linux `x86_64`)
+- Title build **1.0.2.1**
+- **PengVIn 0.3.x** (Linux `x86_64`)
 
 ---
 
 ## Development & Scope
 
-Dynamic Overkill is actively maintained with ongoing refinements and new systemic combat features tested thoroughly before each release.
+Dynamic Overkill is actively maintained, with every release playtested before shipping.
 
-> **Scope note:** Dynamic Overkill focuses strictly on human combat and trauma systems. Upstream animal dismemberment / animal gore features will not be ported or accepted as feature requests.
+Scope is strictly human combat and trauma. Animal gore and animal dismemberment features will not be ported or added.
 
 ---
 
@@ -115,6 +133,6 @@ Dynamic Overkill is actively maintained with ongoing refinements and new systemi
 
 **Dynamic Overkill** is licensed under **GPL-3.0-only** — see [LICENSE](LICENSE) and [CREDITS.md](CREDITS.md).
 
-- Based on **[Overkill VI](https://github.com/WinterMeat/OverkillVI)** (v1.3.0 & selective v2.0.0-pengvin.1 modules, GPL-3.0-only) by **WinterMeat**
+- Based on **[Overkill VI](https://github.com/WinterMeat/OverkillVI)** (v1.3.0 and selected v2.0.0-pengvin.1 modules, GPL-3.0-only) by **WinterMeat**
 - Built on **[Brutal Overkill](https://github.com/gw1337x/pengvin-brutal-overkill)** (v1.1.2, GPL-3.0-only) by **gw1337x**
 - See [CREDITS.md](CREDITS.md) for full upstream attribution (VISE, QuicksilverVI, bbc-mods, GoreVI, Kerosene, ViceHook).

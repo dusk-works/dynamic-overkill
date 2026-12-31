@@ -10,7 +10,9 @@ All **56 settings** update live inside **Pause → Settings → PengVIn → Mods
 
 Select **`[Presets] Tuning preset`** at the top of the settings page to switch styles in one click. Changes apply immediately in-game *(back out and reopen the mod page to see updated slider numbers)*. Moving any preset-controlled slider switches the dropdown back to **`Custom`** without losing your edits.
 
-| PengVIn Menu Setting | Subtle | **Grounded Realism (Default)** | Heavy Action | Extreme |
+> **Recommended:** **`Grounded Realism`** is the default and primary playtested balance. **`Subtle`**, **`Heavy Action`**, and **`Extreme`** are provided as scaled convenience starting points with lighter playtesting — treat them as quick baselines and adjust individual sliders to taste.
+
+| PengVIn Menu Setting | Subtle | **Grounded Realism (Default & Recommended)** | Heavy Action | Extreme |
 | :--- | :---: | :---: | :---: | :---: |
 | `[Gore] Gunfire sensitivity` | `0.65` | **`1.0`** | `1.5` | `2.5` |
 | `[Gore] Car impact sensitivity` | `0.70` | **`1.0`** | `1.4` | `2.0` |

@@ -15,7 +15,7 @@ Most gore mods rely on rigid single-hit thresholds — cross a number, get the e
 - **Vehicle crash, bailout & injury permutations:** Impacts evaluate **five speed tiers**, **vehicle weight class** (bikes, sedans, SUVs/vans, heavy semis), **20 Hz Delta-V cabin/world trauma**, **bailout momentum preservation**, and an energy-weighted anatomical depth generator that rolls distinct limb/head combinations rather than binary outcomes.
 - **Engine-level bleed-out & motion-reactive audio:** Non-vital lethal hits (legs, arms, lower gut) are intercepted at the engine level into 30 s conscious screaming bleed-outs (while head, neck, and upper-chest shots kill crisply with zero sponginess). Suffering audio tracks real physical bone movement energy, cuts breath mid-scream on follow-up torso hits, and reacts to close-range muzzle aim.
 - **Staggered crowd fire behavior:** Burning crowds de-synchronize naturally, launching frantic **fire runners** (`85%`) alongside staggered collapses that fade through a 2-beat slump-to-suffocation arc.
-- **One-click presets & live tuning (subtle to extreme):** Pick a built-in preset (*Subtle*, *Grounded Realism*, *Heavy Action*, *Extreme*) or fine-tune all **56 sliders and toggles** live inside PengVIn with no restart or INI edits.
+- **One-click presets & live tuning (subtle to extreme):** Pick a built-in preset (*Subtle*, ***Grounded Realism*** *(default & recommended)*, *Heavy Action*, *Extreme*) or fine-tune all **56 sliders and toggles** live inside PengVIn with no restart or INI edits.
 
 > **See [TUNING.md](TUNING.md)** for preset breakdowns, key mechanics, and exact references for all 56 parameters.
 

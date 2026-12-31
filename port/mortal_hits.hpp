@@ -21,19 +21,31 @@ struct Slot {
     std::atomic<uint32_t> first{0};   // when they first were (ms, never 0), or 0
     std::atomic<uint32_t> pending{0}; // spared since the scan last looked
     std::atomic<uint32_t> bone{0}, weapon{0}, judged{0}; // the last killing hit, for the log
+    std::atomic<uint32_t> hit_weapon{0}; // exact engine weapon hash from last on_hit (living)
+    std::atomic<uint32_t> hit_ms{0};     // ticks_ms() when hit_weapon was recorded
 };
 inline Slot slots[kSlots];
 
 inline bool kills(float health, float damage) { return health > 0 && !(health - damage >= .0001f); }
 
 // How much damage counts, for a hit that kills.
-inline float weigh(Slot& s, uint32_t ms, bool vital, float health, float damage, uint32_t bone = 0, uint32_t weapon = 0)
+// - Standing peds (health > 49): vital hits (head/neck/upper chest) kill cleanly; non-vital killing
+//   blows leave the victim alive at <= kLeft HP so they drop screaming and bleed out.
+// - Already-downed peds (health <= 49): ONLY strictly hand/foot hits are non-lethal (clamped to >= 2 HP
+//   so shooting off hands/feet never kills via toe shots); every other bone kills cleanly with zero sponge.
+inline float weigh(Slot& s, uint32_t ms, bool vital, float health, float damage,
+                   uint32_t bone = 0, uint32_t weapon = 0, bool hand_or_foot = false)
 {
     if (!s.may.load(std::memory_order_acquire)) return damage;
     s.bone = bone;
     s.weapon = weapon;
     s.judged = 1;
     if (vital) return damage;
+    if (health <= 49.f) {
+        if (!hand_or_foot) return damage;
+        const float keep = (std::max)(2.f, health * 0.5f);
+        return (std::max)(0.f, health - keep);
+    }
     uint32_t first = s.first.load();
     bool was_first = false;
     if (!first) {
@@ -53,6 +65,14 @@ inline void forget(uint32_t slot)
     if (slot >= kSlots) return;
     Slot& s = slots[slot];
     s.may = 0; s.first = 0; s.pending = 0; s.judged = 0;
+    s.hit_weapon = 0; s.hit_ms = 0;
+}
+inline uint32_t recent_weapon(uint32_t slot, uint32_t now_ms, uint32_t window_ms = 300)
+{
+    if (slot >= kSlots) return 0;
+    const uint32_t t = slots[slot].hit_ms.load(std::memory_order_acquire);
+    if (!t || uint32_t(now_ms - t) > window_ms) return 0;
+    return slots[slot].hit_weapon.load(std::memory_order_relaxed);
 }
 inline void forbid(uint32_t slot) { if (slot < kSlots) slots[slot].may = 0; }
 inline void allow(uint32_t slot, bool may, bool bleeding, uint32_t ms)

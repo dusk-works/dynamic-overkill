@@ -1,4 +1,4 @@
-// Modified by dusk-works, 2026-12-31: Dynamic Overkill v1.1.2 live PengVIn settings and presets (GPL-3.0-only).
+// Modified by dusk-works, 2026-12-31: Dynamic Overkill v1.2.0 live PengVIn settings and presets (GPL-3.0-only).
 // Previously modified by gw1337x, 2026-12-21: Brutal Overkill's settings registered with PengVIn and applied live.
 //
 // Overkill as a native Linux mod for PengVIn. All logic is in overkill_core.hpp, which talks to a VISE host:
@@ -50,6 +50,11 @@ struct HostConfigIds {
     uint32_t melee_dismember = 0;
     uint32_t blade_dismember = 0;
     uint32_t vehicle_crush_dismember = 0;
+    uint32_t mangled_limbs = 0;
+    uint32_t head_blast = 0;
+    uint32_t charred_wounds = 0;
+    uint32_t combat_maiming = 0;
+    uint32_t corpse_melee = 0;
     uint32_t non_vital_limb_dmg = 0;
     uint32_t gun_gore_scale = 0;
     uint32_t car_impact_gore = 0;
@@ -253,6 +258,11 @@ void on_bool_change(uintptr_t user, uint32_t, bool value)
     case 29: overkill::g_cfg.player_crash_trauma = value; break;
     case 30: overkill::g_cfg.muzzle_awareness = value; break;
     case 31: overkill::g_cfg.hand_foot_fatal = value; break;
+    case 32: overkill::g_cfg.mangled_limbs = value; break;
+    case 33: overkill::g_cfg.head_blast = value; break;
+    case 34: overkill::g_cfg.charred_wounds = value; break;
+    case 35: overkill::g_cfg.combat_maiming = value; break;
+    case 36: overkill::g_cfg.corpse_melee = value; break;
     default: break;
     }
 }
@@ -308,6 +318,11 @@ void apply_host_config()
     if (g_cfg_ids.melee_dismember) overkill::g_cfg.melee_dismember = pv::host->config.get_bool(ctx, g_cfg_ids.melee_dismember);
     if (g_cfg_ids.blade_dismember) overkill::g_cfg.blade_dismember = pv::host->config.get_bool(ctx, g_cfg_ids.blade_dismember);
     if (g_cfg_ids.vehicle_crush_dismember) overkill::g_cfg.vehicle_crush_dismember = pv::host->config.get_bool(ctx, g_cfg_ids.vehicle_crush_dismember);
+    if (g_cfg_ids.mangled_limbs) overkill::g_cfg.mangled_limbs = pv::host->config.get_bool(ctx, g_cfg_ids.mangled_limbs);
+    if (g_cfg_ids.head_blast) overkill::g_cfg.head_blast = pv::host->config.get_bool(ctx, g_cfg_ids.head_blast);
+    if (g_cfg_ids.charred_wounds) overkill::g_cfg.charred_wounds = pv::host->config.get_bool(ctx, g_cfg_ids.charred_wounds);
+    if (g_cfg_ids.combat_maiming) overkill::g_cfg.combat_maiming = pv::host->config.get_bool(ctx, g_cfg_ids.combat_maiming);
+    if (g_cfg_ids.corpse_melee) overkill::g_cfg.corpse_melee = pv::host->config.get_bool(ctx, g_cfg_ids.corpse_melee);
     if (g_cfg_ids.non_vital_limb_dmg) overkill::g_cfg.non_vital_limb_dmg = pv::host->config.get_bool(ctx, g_cfg_ids.non_vital_limb_dmg);
     if (g_cfg_ids.seamless_slowmo) overkill::g_cfg.seamless_slowmo = pv::host->config.get_bool(ctx, g_cfg_ids.seamless_slowmo);
     // Internal engine-patch & model invariants (locked behind the scenes for unified behavior).
@@ -429,6 +444,11 @@ void register_host_config(const pv::Host* host)
     g_cfg_ids.blade_dismember = reg_b("blade_dismember", "[Gore] Blade dismemberment", "Allow knives and bladed weapons to sever limbs.", true, 11);
     g_cfg_ids.melee_dismember = reg_b("melee_dismember", "[Gore] Blunt / pistol-whip dismemberment", "Off stops punches, bats, and pistol-whips from blowing off heads.", false, 10);
     g_cfg_ids.vehicle_crush_dismember = reg_b("vehicle_crush_dismember", "[Gore] Vehicle trauma dismemberment", "Allow heavy car impacts and wheel crushes to sever limbs.", true, 19);
+    g_cfg_ids.mangled_limbs = reg_b("mangled_limbs", "[Gore] Mangled limbs (compound fractures)", "Car wheel crushes, medium vehicle impacts, blasts, and sustained gunfire can shatter and bend limbs before full severing.", true, 32);
+    g_cfg_ids.head_blast = reg_b("head_blast", "[Gore] Head explosion (HeadBlast)", "Use skull-burst head explosions on shotguns, heavy rifles, snipers, magnums, blasts, and extreme vehicle impacts instead of clean decapitation.", true, 33);
+    g_cfg_ids.charred_wounds = reg_b("charred_wounds", "[Gore] Charred blast & fire wounds", "Apply scorched/charred dismemberment visuals on explosions and burning victims.", true, 34);
+    g_cfg_ids.combat_maiming = reg_b("combat_maiming", "[Gore] Functional combat maiming", "Arm/hand hits force weapon drops and ruin aim; leg hits cause buckling staggers and limping; head/blast hits knock off hats and glasses.", true, 35);
+    g_cfg_ids.corpse_melee = reg_b("corpse_melee", "[Gore] Downed & corpse melee chops", "Allow blades, knives, and heavy blunt weapons to chop, stab, and strike downed and dead human peds.", true, 36);
     // --- Blood Overhaul ---
     g_cfg_ids.blood_pools = reg_b("blood_pools", "[Blood] Enable blood overhaul", "Master toggle for all extra mod blood pools, splatter, trails, and stump VFX.", ini_bool("BloodPools", true), 4);
     g_cfg_ids.anatomical_wounds = reg_b("anatomical_wounds", "[Blood] Anatomical 7-zone wounds", "Apply verified per-zone body wounds on gunshots, blades, blasts, and heavy impacts (excludes fists and non-lethal KOs).", true, 25);

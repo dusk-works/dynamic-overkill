@@ -56,7 +56,12 @@ Presets never change your safety, vehicle crash or logging settings.
 | [Gore] Melee / blade sensitivity | 1.0 | 0–3 | How easily knives and machetes sever arms and legs (and blunt weapons, if enabled below). |
 | [Gore] Blade dismemberment | On | On/Off | Lets knives and machetes take limbs. |
 | [Gore] Blunt / pistol-whip dismemberment | Off | On/Off | Lets fists, bats and pistol-whips take limbs and heads. |
-| [Gore] Vehicle trauma dismemberment | On | On/Off | Lets vehicles take limbs at any speed. |
+| [Gore] Vehicle trauma dismemberment | On | On/Off | Lets vehicles take limbs at any speed (including corpse wheel crushes and high-speed impacts). |
+| [Gore] Mangled limbs (compound fractures) | On | On/Off | Wheel crushes, medium vehicle impacts, blasts, sustained gunfire, and repeated corpse blunt strikes can shatter and bend limbs before full severing. |
+| [Gore] Head explosion (HeadBlast) | On | On/Off | Uses skull-burst head explosions on shotguns, heavy rifles, snipers, magnums, blasts, and high-speed vehicle impacts instead of clean decapitation (blades always stay clean cuts). |
+| [Gore] Charred blast & fire wounds | On | On/Off | Applies scorched/charred dismemberment visuals on explosions and burning victims. |
+| [Gore] Functional combat maiming | On | On/Off | Arm/hand hits force weapon drops and degrade aim/fire rate; leg hits cause buckling staggers and limping; head, blast, and vehicle impacts knock off hats, glasses, and helmets. |
+| [Gore] Downed & corpse melee chops | On | On/Off | Replaces forced kicking over downed peds and corpses with real downward machete chops, knife ground-stabs, and one-handed blunt blows, allowing limb severing and ground decapitations on bodies. |
 
 ---
 
@@ -65,7 +70,7 @@ Presets never change your safety, vehicle crash or logging settings.
 | Setting | Default | Range | What it does |
 | :--- | :---: | :---: | :--- |
 | [Blood] Enable blood overhaul | On | On/Off | All of the mod's extra blood: 4-stage growing bleed-out pools, directional bullet splatter, crawling drag trails, lethal bat head pools, and bleeding stumps. |
-| [Blood] Anatomical 7-zone wounds | On | On/Off | Wounds and trauma marks (gunshots, slashes, road rash, blast scorches) appear on the exact zone hit — head/neck, left/right chest, arms or legs. Skips punches and non-lethal KOs. |
+| [Blood] Anatomical 7-zone wounds | On | On/Off | Wounds, blood soak, outer-surface bleeding entry VFX, and individual shotgun pellet decals appear on the exact zone hit (both living targets and corpses) alongside road rash, blade slashes, and blast scorches. Skips punches and non-lethal KOs. |
 | [Blood] Global intensity | 1.5 | 0–3 | Overall amount of extra blood. 0 is the game's own blood only, 0.8–1.0 light, 1.5 default, 2–3 heavy. |
 | [Blood] Gunshot splatter | 1.25 | 0–3 | Extra spray from bullet hits that don't take a limb. |
 | [Blood] Bleed-out trails and stump VFX | 1.25 | 0–3 | Trails left by the crawling wounded, and bleeding from severed limbs. |
@@ -77,7 +82,7 @@ Presets never change your safety, vehicle crash or logging settings.
 | Setting | Default | Range | What it does |
 | :--- | :---: | :---: | :--- |
 | [Vehicles] Preserve bailout momentum | On | On/Off | Bailing out of a moving car carries its speed with you instead of stopping dead. |
-| [Vehicles] Crash and fall trauma | On | On/Off | People in a car that crashes hard, people thrown from one, and people who fall from height take extra injury. |
+| [Vehicles] Crash and fall trauma | On | On/Off | People in a car that crashes hard, people thrown from one, high-speed falls, and fast-flying ragdolls (living or dead) slamming into walls, poles, or pavement take extra impact trauma and injuries. |
 | [Vehicles] Crash trauma on player | Off | On/Off | Applies crash and fall injury to you too. Off by default so missions and stunts stay safe. |
 | [Vehicles] Impact min speed (m/s) | 12 | 6–25 | How sudden a stop has to be to count as a crash. 12 m/s is about 27 mph; lower values count smaller bumps. |
 | [Vehicles] Crash trauma strength | 0.85 | 0.25–2 | How much those crashes hurt. 0.4–0.6 mild, 0.85 default, 1.4–2 often fatal. |
@@ -150,5 +155,5 @@ Presets never change your safety, vehicle crash or logging settings.
 | :--- | :---: | :--- |
 | [Safety] Spare companions | On | Your partner (Lucia or Jason) and your group are left out of the mod's dismemberment and bleed-outs. |
 | [Safety] Spare story characters | On | Story characters are left out too. Keep this on for story play. |
-| [Safety] Protect peaceful pets | Off | Optional. Makes peaceful pet dogs and cats invincible, fireproof, blast-ragdoll-proof, and pass-through to your car, and sends them fleeing instead of biting if startled. Guard dogs, police K9s, wild predators, mission animals, and all people are unaffected. |
+| [Safety] Protect peaceful pets | Off | Optional. Makes peaceful pet dogs and cats invincible, fireproof, blast-ragdoll-proof, blood-free, and pass-through to your car, and sends them fleeing instead of biting if startled. Guard dogs, police K9s, wild predators, mission animals, and all people are unaffected. |
 | [Safety] Verbose logging | Off | Writes a detailed log of every hit, for troubleshooting. Leave off for normal play. |

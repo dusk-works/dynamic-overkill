@@ -1,4 +1,4 @@
-// Modified by dusk-works, 2026-12-31: Dynamic Overkill v1.1.2 (GPL-3.0-only) — grounded realism, ballistic
+// Modified by dusk-works, 2026-12-31: Dynamic Overkill v1.2.0 (GPL-3.0-only) — grounded realism, ballistic
 // round-count dismemberment, 4-shell radial blast engine, loose gore persistence, directional limb physics,
 // 7-zone anatomical wounds, engine-level non-vital bleed-out hook, human bailout/crash trauma, blood &
 // growing bleed-out pools, 4-stage suffering audio & facial moods, fire runners & burnout overhaul, vehicle
@@ -86,7 +86,7 @@ typedef const OverkillGoreV1*(VISE_CALL* OverkillGoreGetV1)(void);
 
 namespace overkill {
 
-inline constexpr const char* kVersion = "1.1.2 (Dynamic Overkill)";
+inline constexpr const char* kVersion = "1.2.0-dev (Dynamic Overkill)";
 
 namespace {
 
@@ -164,6 +164,11 @@ struct Config {
     bool melee_dismember = false;         // blunt/unarmed/pistol-whip dismemberment (off by default)
     bool blade_dismember = true;          // knives/machetes can sever limbs
     bool vehicle_crush_dismember = true;  // heavy vehicle impacts sever limbs even when bone is torso/root
+    bool mangled_limbs = true;            // engine compound-fracture mangled limbs (bits 15..22) before full severing
+    bool head_blast = true;               // engine skull-burst head explosion (bit 1) on shotguns, heavy calibers & blasts
+    bool charred_wounds = true;           // scorched/charred dismemberment effect (0xF4276F17) on blasts & burning peds
+    bool combat_maiming = true;           // functional combat maiming: weapon drops, aim ruin, leg buckles/limps, hat knockoff
+    bool corpse_melee = true;             // allow blades, knives, and heavy blunt weapons to chop/stab downed & dead peds
     bool non_vital_limb_dmg = true;       // reduce HP loss on hands/feet (30%) and forearms/calves (60%)
     float dismember_chance = 100.f;       // global % chance for qualifying cuts (0..100)
     float gun_gore_scale = 1.0f;          // per-category intensity: 0 = off, 1 = default, >1 = more gore
@@ -308,17 +313,24 @@ constexpr uintptr_t execute_rva = 0x033A8E00;
 constexpr uintptr_t mask_helper_rva = 0x01B77B50;
 constexpr uintptr_t entity_to_handle_rva = 0x1FBBAC0; // (entity, NativeHandle* out, int mode)
 constexpr uint32_t invalid_ped = 0x1FFFF;
-// CDismembermentMgr limb bits (bbc-mods chainsaw research, 1.0.2.1)
+// CDismembermentMgr limb bits (1.0.2.1 verified: 0..22)
 enum Limb : int {
-    Head = 0,
+    Head = 0, HeadBlast = 1,
     LHand = 3, LForearm = 4, LUpperArm = 5,
     RHand = 6, RForearm = 7, RUpperArm = 8,
     LFoot = 9, LCalf = 10, LThigh = 11,
     RFoot = 12, RCalf = 13, RThigh = 14,
+    // Engine partial/compound-fracture limbs (45-60 deg bone bend + mangled drawable, non-fatal)
+    LUpperArmPartial = 15, LForearmPartial = 16,
+    RUpperArmPartial = 17, RForearmPartial = 18,
+    LThighPartial = 19, LCalfPartial = 20,
+    RThighPartial = 21, RCalfPartial = 22,
     Torso = -1, // no limb: chest, pelvis, root
 };
 // whole-body burst: head, both upper arms, both thighs
 constexpr uint64_t burst_mask = (1ull << Head) | (1ull << LUpperArm) | (1ull << RUpperArm) | (1ull << LThigh) | (1ull << RThigh);
+constexpr uint32_t kEffectDefault = 0xE4DF46D5u;
+constexpr uint32_t kEffectCharred = 0xF4276F17u;
 
 constexpr uint8_t ctor_sig[] = {0x56, 0x48, 0x83, 0xEC, 0x20, 0xC4, 0xE2, 0x79, 0x18, 0x05};
 constexpr uint8_t execute_sig[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53};
@@ -328,13 +340,34 @@ constexpr uint8_t force_sig[] = {0x80, 0x7D, 0x6E, 0};
 struct alignas(16) Request {
     uint32_t victim, attacker, other, reserved;
     float impulse[4], spin[4];
-    uint8_t private_fields[0x30];
+    uint8_t private_fields[0x28];
+    uint32_t bone_hash;
+    uint32_t private_pad;
     uint64_t limbs;
     uint32_t effect;
     uint8_t effects, partial, force, padding;
     uint8_t tail[0x10];
 };
-static_assert(sizeof(Request) == 0x80 && offsetof(Request, limbs) == 0x60 && offsetof(Request, force) == 0x6E);
+static_assert(sizeof(Request) == 0x80 && offsetof(Request, bone_hash) == 0x58 &&
+              offsetof(Request, limbs) == 0x60 && offsetof(Request, force) == 0x6E);
+
+inline uint32_t bone_hash_for_limbs(uint64_t limbs)
+{
+    if (limbs & ((1ull << Head) | (1ull << HeadBlast))) return 0x34C53E77u;
+    if (limbs & (1ull << LHand)) return 0xA49BBD43u;
+    if (limbs & ((1ull << LForearm) | (1ull << LForearmPartial))) return 0x052EA8FAu;
+    if (limbs & ((1ull << LUpperArm) | (1ull << LUpperArmPartial))) return 0x3363E579u;
+    if (limbs & (1ull << RHand)) return 0xB35ABA83u;
+    if (limbs & ((1ull << RForearm) | (1ull << RForearmPartial))) return 0xB409B89Du;
+    if (limbs & ((1ull << RUpperArm) | (1ull << RUpperArmPartial))) return 0x0295D8F8u;
+    if (limbs & (1ull << LFoot)) return 0x3EC3BB37u;
+    if (limbs & ((1ull << LCalf) | (1ull << LCalfPartial))) return 0xAF6F89C0u;
+    if (limbs & ((1ull << LThigh) | (1ull << LThighPartial))) return 0x3314F242u;
+    if (limbs & (1ull << RFoot)) return 0xAFCE3373u;
+    if (limbs & ((1ull << RCalf) | (1ull << RCalfPartial))) return 0xD1BD2D01u;
+    if (limbs & ((1ull << RThigh) | (1ull << RThighPartial))) return 0x364E7F26u;
+    return 0;
+}
 
 bool available = false;
 
@@ -426,7 +459,8 @@ bool to_handle(void* ent, vise::NativeHandle& h)
            h.valid();
 }
 
-int submit(uint32_t victim, uint32_t attacker, uint64_t limbs, const cut_push::Push& push, bool sever = false)
+int submit(uint32_t victim, uint32_t attacker, uint64_t limbs, const cut_push::Push& push,
+           bool sever = false, uint32_t effect = 0)
 {
     uintptr_t manager = 0;
     if (!available || !rd(g_base + manager_rva, manager) || manager < 0x10000) return -1;
@@ -442,9 +476,15 @@ int submit(uint32_t victim, uint32_t attacker, uint64_t limbs, const cut_push::P
     r.other = invalid_ped;
     r.impulse[0] = push.v.x; r.impulse[1] = push.v.y; r.impulse[2] = push.v.z; r.impulse[3] = 0;
     r.spin[0] = push.spin.x; r.spin[1] = push.spin.y; r.spin[2] = push.spin.z; r.spin[3] = 0;
+    if (limbs & (0x7F8000ull | (1ull << HeadBlast))) {
+        r.bone_hash = bone_hash_for_limbs(limbs);
+        r.effect = effect ? effect : kEffectDefault;
+    } else if (effect != 0) {
+        r.effect = effect;
+    }
     r.limbs = limbs;
     r.effects = 1;
-    r.partial = sever ? 1 : 0; // the game's other cut path (+0x6D): checks clothing first
+    r.partial = sever ? 1 : 0; // 0 = immediate execution on script thread
     r.force = 1;
     if (!os::call_game(g_base + execute_rva, ret, manager, request)) {
         available = false;
@@ -538,6 +578,203 @@ void disable()
     undo(g_death);
 }
 } // namespace native_gore
+
+// Runtime ground-strike table swap (MIT GroundStabTable pattern from brutal-combat):
+// Swaps the title's 3 downed/corpse stomp CMeleeAction bodies (+0x20..+0xD0, preserving each
+// entry's name hash at +0x10) with the index-matched knife ground-stabs, heavy-blade ground-chops,
+// or one-handed blunt ground-blows while the player holds a matching weapon. Restores cleanly on
+// weapon switch, disable, or shutdown after verifying exact byte ownership.
+namespace ground_stab {
+constexpr uintptr_t kTableRva = 0x0ABB6490;
+constexpr uintptr_t kFindSigRva = 0x013D7DC0;
+constexpr uint8_t kFindSig[] = {0x56, 0x44, 0x0F, 0xB7, 0x81, 0xA8, 0x00, 0x00, 0x00, 0x4D, 0x85, 0xC0, 0x74};
+constexpr size_t kNameOff = 0x10;
+constexpr size_t kBodyOff = 0x20;
+constexpr size_t kBodySize = 0xB0;
+constexpr size_t kKindOff = 0xA0;
+constexpr uint32_t kKindStomp = 0xD5885313u;
+constexpr uint32_t kKindStrike = 0xE5105CF7u;
+
+constexpr uint32_t kStomps[3] = {0x8E106171u, 0xDE10F0E9u, 0x313D3654u};
+constexpr uint32_t kStabs[3]  = {0x01181B90u, 0x52B73ECDu, 0x73267FABu};
+constexpr uint32_t kChops[3]  = {0x0C342F4Eu, 0xFA588B97u, 0x2DE272AAu};
+constexpr uint32_t kBlows[3]  = {0x16B761EFu, 0xAE9C91ABu, 0xC4CABE07u};
+
+enum class Pool : int { None = 0, Stabs = 1, Chops = 2, Blows = 3 };
+
+struct SavedSlot {
+    uintptr_t addr = 0;
+    uint8_t was[kBodySize]{};
+    uint8_t now[kBodySize]{};
+};
+
+bool checked_sig = false;
+bool supported = false;
+bool logged_diag = false;
+uintptr_t cached_elems = 0;
+uint16_t cached_cnt = 0;
+Pool active = Pool::None;
+SavedSlot saved[3]{};
+double next_check = 0.0;
+
+inline uintptr_t find_entry(uintptr_t elems, uint16_t cnt, uint32_t hash)
+{
+    // Layout 1: 8-byte atArray<CMeleeAction*> (entry->hash at +0x10)
+    for (uint16_t i = 0; i < cnt; ++i) {
+        uintptr_t p = 0;
+        uint32_t h = 0;
+        if (rd(elems + uintptr_t(i) * 8, p) && p > 0x10000 && rd(p + kNameOff, h) && h == hash)
+            return p;
+    }
+    // Layout 2: 16-byte atBinaryMap<CMeleeAction*, uint32_t> ({uint32_t key, pad, CMeleeAction* ptr})
+    for (uint16_t i = 0; i < cnt; ++i) {
+        uint32_t k = 0;
+        uintptr_t p = 0;
+        uint32_t h = 0;
+        if (rd(elems + uintptr_t(i) * 16, k) && rd(elems + uintptr_t(i) * 16 + 8, p) && p > 0x10000 &&
+            (k == hash || (rd(p + kNameOff, h) && h == hash)))
+            return p;
+    }
+    return 0;
+}
+
+inline bool resolve_array(uintptr_t& out_elems, uint16_t& out_count)
+{
+    if (cached_elems && cached_cnt) {
+        out_elems = cached_elems;
+        out_count = cached_cnt;
+        return true;
+    }
+    auto test_at_array = [&](uintptr_t arr) -> bool {
+        if (arr < 0x10000) return false;
+        uintptr_t elems = 0;
+        uint16_t cnt = 0;
+        if (!rd(arr, elems) || !rd(arr + 8, cnt)) return false;
+        if (elems < 0x10000 || cnt < 32 || cnt > 8192) return false;
+        const uintptr_t s0 = find_entry(elems, cnt, kStomps[0]);
+        if (!s0) return false;
+        uint32_t kind = 0;
+        if (!rd(s0 + kKindOff, kind) || (kind != kKindStomp && kind != kKindStrike)) return false;
+        cached_elems = elems;
+        cached_cnt = cnt;
+        out_elems = elems;
+        out_count = cnt;
+        return true;
+    };
+    // 1. Direct static object at kTableRva + 0x00..0x120
+    for (size_t off = 0; off <= 0x120; off += 8) {
+        if (test_at_array(g_base + kTableRva + off)) return true;
+    }
+    // 2. Heap object pointed to by *(g_base + kTableRva) + 0x00..0x240
+    uintptr_t ptr = 0;
+    if (rd(g_base + kTableRva, ptr) && ptr > 0x10000) {
+        for (size_t off = 0; off <= 0x240; off += 8) {
+            if (test_at_array(ptr + off)) return true;
+        }
+        // 3. Nested table pointer inside *(g_base + kTableRva): sub->atArray at +0xA0 or +0x00
+        for (size_t off = 0; off <= 0x120; off += 8) {
+            uintptr_t sub = 0;
+            if (rd(ptr + off, sub) && sub > 0x10000) {
+                if (test_at_array(sub + 0xA0) || test_at_array(sub)) return true;
+            }
+        }
+    }
+    return false;
+}
+
+inline void restore()
+{
+    if (active == Pool::None) return;
+    for (auto& s : saved) {
+        if (!s.addr) continue;
+        uint8_t cur[kBodySize]{};
+        if (safe_copy(cur, reinterpret_cast<const void*>(s.addr + kBodyOff), kBodySize) &&
+            std::memcmp(cur, s.now, kBodySize) == 0) {
+            std::memcpy(reinterpret_cast<void*>(s.addr + kBodyOff), s.was, kBodySize);
+        }
+        s = SavedSlot{};
+    }
+    if (g_cfg.log) logf(VISE_LOG_INFO, "overkill: ground-stab table restored to default stomps");
+    active = Pool::None;
+}
+
+inline void sync(Pool want, bool busy_melee)
+{
+    if (!g_base) return;
+    if (!checked_sig) {
+        checked_sig = true;
+        supported = game::matches(g_base + kFindSigRva, kFindSig);
+        if (g_cfg.log) {
+            logf(VISE_LOG_INFO, "overkill: ground-stab table signature %s", supported ? "matched" : "not matched");
+        }
+    }
+    if (!supported || busy_melee) return;
+    if (want == active) return;
+    if (g_time < next_check) return;
+    next_check = g_time + 0.15;
+
+    if (want == Pool::None) {
+        restore();
+        return;
+    }
+    uintptr_t elems = 0;
+    uint16_t cnt = 0;
+    if (!resolve_array(elems, cnt)) {
+        if (!logged_diag && g_cfg.log) {
+            logged_diag = true;
+            uintptr_t raw0 = 0, d_elems = 0;
+            uint16_t d_cnt = 0;
+            rd(g_base + kTableRva, raw0);
+            rd(g_base + kTableRva + 0xA0, d_elems);
+            rd(g_base + kTableRva + 0xA8, d_cnt);
+            logf(VISE_LOG_INFO, "overkill: ground-stab resolve_array failed (raw0=0x%llX direct_elems=0x%llX direct_cnt=%u)",
+                 (unsigned long long)raw0, (unsigned long long)d_elems, unsigned(d_cnt));
+        }
+        return;
+    }
+
+    const uint32_t* src_hashes = (want == Pool::Chops) ? kChops : (want == Pool::Stabs) ? kStabs : kBlows;
+    uintptr_t stomp_addrs[3]{};
+    uintptr_t src_addrs[3]{};
+    for (int k = 0; k < 3; ++k) {
+        stomp_addrs[k] = find_entry(elems, cnt, kStomps[k]);
+        src_addrs[k] = find_entry(elems, cnt, src_hashes[k]);
+        uint32_t skind = 0, tkind = 0;
+        if (src_addrs[k]) rd(src_addrs[k] + kKindOff, skind);
+        if (stomp_addrs[k]) rd(stomp_addrs[k] + kKindOff, tkind);
+        if (!stomp_addrs[k] || !src_addrs[k] || skind != kKindStrike ||
+            (active == Pool::None && tkind != kKindStomp)) {
+            if (!logged_diag && g_cfg.log) {
+                logged_diag = true;
+                logf(VISE_LOG_INFO, "overkill: ground-stab lookup failed k=%d cnt=%u stomp=0x%llX(kind=0x%08X) src=0x%llX(kind=0x%08X)",
+                     k, unsigned(cnt), (unsigned long long)stomp_addrs[k], tkind,
+                     (unsigned long long)src_addrs[k], skind);
+            }
+            return;
+        }
+    }
+    // If switching between two strike pools, restore originals first so saved[k].was stays authentic.
+    if (active != Pool::None) restore();
+    for (int k = 0; k < 3; ++k) {
+        saved[k].addr = stomp_addrs[k];
+        if (!safe_copy(saved[k].was, reinterpret_cast<const void*>(stomp_addrs[k] + kBodyOff), kBodySize) ||
+            !safe_copy(saved[k].now, reinterpret_cast<const void*>(src_addrs[k] + kBodyOff), kBodySize)) {
+            restore();
+            return;
+        }
+    }
+    for (int k = 0; k < 3; ++k) {
+        std::memcpy(reinterpret_cast<void*>(saved[k].addr + kBodyOff), saved[k].now, kBodySize);
+    }
+    active = want;
+    if (g_cfg.log) {
+        const char* lbl = (want == Pool::Chops) ? "heavy-blade ground-chops"
+                        : (want == Pool::Stabs) ? "knife ground-stabs"
+                                                : "one-handed blunt ground-blows";
+        logf(VISE_LOG_INFO, "overkill: ground-stab table swapped -> %s", lbl);
+    }
+}
+} // namespace ground_stab
 
 // ------------------------------------------------------------------ hit limb
 
@@ -1152,7 +1389,7 @@ constexpr uint32_t joaat(const char* s)
     return h;
 }
 
-enum class TraumaKind { FaceBlunt, Vehicle, Blade, BloodSoak, Blast };
+enum class TraumaKind { FaceBlunt, Vehicle, Blade, BloodSoak, Blast, Gunshot };
 
 struct DamagePackCatalog {
     bool discovered = false;
@@ -1163,6 +1400,7 @@ struct DamagePackCatalog {
     std::vector<uint32_t> blade;
     std::vector<uint32_t> blood_soak;
     std::vector<uint32_t> blast;
+    std::vector<uint32_t> gunshot;
 } g_packs;
 
 // Walks GTA VI 1.0.2.1's live PedDamagePack hash table (FindPedDamagePack @ 0x04EF6EA0,
@@ -1242,6 +1480,21 @@ void discover_damage_packs()
         {"Explosion_Med", TraumaKind::Blast}, {"Explosion_Large", TraumaKind::Blast},
         {"Explosion_Small", TraumaKind::Blast}, {"Burn_Med", TraumaKind::Blast},
         {"Burn_Large", TraumaKind::Blast},
+        // Gunshot / Bullet Holes (probed safely against the live 1.0.2.1 pack table)
+        {"BulletSmall", TraumaKind::Gunshot}, {"BulletLarge", TraumaKind::Gunshot},
+        {"BulletMedium", TraumaKind::Gunshot}, {"BulletHole", TraumaKind::Gunshot},
+        {"Bullet_Small", TraumaKind::Gunshot}, {"Bullet_Large", TraumaKind::Gunshot},
+        {"ShotgunSmall", TraumaKind::Gunshot}, {"ShotgunLarge", TraumaKind::Gunshot},
+        {"ShotgunSmallMonochrome", TraumaKind::Gunshot}, {"ShotgunLargeMonochrome", TraumaKind::Gunshot},
+        {"Shotgun_Small", TraumaKind::Gunshot}, {"Shotgun_Large", TraumaKind::Gunshot},
+        {"TD_PISTOL_FRONT", TraumaKind::Gunshot}, {"TD_PISTOL_REAR", TraumaKind::Gunshot},
+        {"TD_PISTOL_FRONT_KILL", TraumaKind::Gunshot}, {"TD_PISTOL_REAR_KILL", TraumaKind::Gunshot},
+        {"TD_RIFLE_FRONT", TraumaKind::Gunshot}, {"TD_RIFLE_REAR", TraumaKind::Gunshot},
+        {"TD_SMG_FRONT", TraumaKind::Gunshot}, {"TD_SMG_REAR", TraumaKind::Gunshot},
+        {"TD_SHOTGUN_HEAD", TraumaKind::Gunshot}, {"Gunshot_Small", TraumaKind::Gunshot},
+        {"Gunshot_Large", TraumaKind::Gunshot}, {"EntryWound", TraumaKind::Gunshot},
+        {"ExitWound", TraumaKind::Gunshot}, {"Big_Bullet", TraumaKind::Gunshot},
+        {"Small_Bullet", TraumaKind::Gunshot},
     };
     // Verified live GTA VI 1.0.2.1 damage pack hashes captured directly from the engine's
     // ApplyPedDamagePack queue (0x0AB03028):
@@ -1283,14 +1536,15 @@ void discover_damage_packs()
         case TraumaKind::Blade:     g_packs.blade.push_back(h); break;
         case TraumaKind::BloodSoak: g_packs.blood_soak.push_back(h); break;
         case TraumaKind::Blast:     g_packs.blast.push_back(h); break;
+        case TraumaKind::Gunshot:   g_packs.gunshot.push_back(h); break;
         }
         if (g_cfg.log)
             logf(VISE_LOG_INFO, "overkill: damage pack verified: %s (0x%08X)", c.name, h);
     }
     if (g_cfg.log) {
-        logf(VISE_LOG_INFO, "overkill: damage pack table scan: %zu live packs in GTA VI (%d matched by name: face=%zu veh=%zu blade=%zu soak=%zu blast=%zu)",
+        logf(VISE_LOG_INFO, "overkill: damage pack table scan: %zu live packs (%d matched by name: face=%zu veh=%zu blade=%zu soak=%zu blast=%zu gun=%zu)",
              live_hashes.size(), matched, g_packs.face_blunt.size(), g_packs.vehicle.size(),
-             g_packs.blade.size(), g_packs.blood_soak.size(), g_packs.blast.size());
+             g_packs.blade.size(), g_packs.blood_soak.size(), g_packs.blast.size(), g_packs.gunshot.size());
         // Log up to 40 live hashes from the table so we can inspect any GTA VI-specific packs.
         char buf[384];
         size_t pos = 0;
@@ -1346,6 +1600,7 @@ void apply_trauma_pack(const vise::NativeHandle& ped, TraumaKind kind, float dam
     case TraumaKind::Blade:     pool = &g_packs.blade; break;
     case TraumaKind::BloodSoak: pool = &g_packs.blood_soak; break;
     case TraumaKind::Blast:     pool = &g_packs.blast; break;
+    case TraumaKind::Gunshot:   pool = &g_packs.gunshot; break;
     }
     if (!pool || pool->empty()) return;
     static size_t s_pack_rr = 0;
@@ -1599,14 +1854,14 @@ void tick()
 }
 } // namespace growing_pools
 
-// Attach GTA VI's native active bleeding/arterial wound VFX to a severed stump or severe wound.
+// Attach native active bleeding/arterial/entry wound VFX to a severed stump or bullet/blade wound.
 void trigger_bleeding_wound_vfx(const vise::NativeHandle& ped, uint32_t bone_hash,
-                                float dir_x, float dir_y, float intensity)
+                                float dir_x, float dir_y, float intensity,
+                                const vise::Vec3& off = {0.f, 0.f, 0.f})
 {
     if (!g_cfg.blood_pools || intensity <= 0.05f) return;
     const auto bidx = g_inv.try_call<int32_t>(vise::natives::ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME, ped, bone_hash);
     if (!bidx || *bidx < 0) return;
-    const vise::Vec3 off{0.f, 0.f, 0.f};
     const vise::Vec3 norm{dir_x, dir_y, 0.25f};
     g_inv.invoke_void(vise::natives::PED::_SET_BLEEDING_WOUND_EFFECT_ON_PED,
                       ped, *bidx, int32_t(1), off, norm, std::clamp(intensity, 0.1f, 2.5f));
@@ -1679,9 +1934,21 @@ void spill_gunshot(const vise::NativeHandle& ped, const vise::Vec3& at, const vi
 
 
 
-constexpr uint64_t kHeadMask = 1ull;            // head: instant death
+constexpr uint64_t kHeadMask = (1ull << game::Head) | (1ull << game::HeadBlast); // head: instant death
 constexpr uint64_t kLegMask = 0x3Full << 9;      // feet, calves, thighs (bits 9..14): bleed out
+constexpr uint64_t kThighMask = (1ull << game::LThigh) | (1ull << game::RThigh); // hip-level amputation: no thigh left for writhe anim
 constexpr uint64_t kSmallMask = (1ull << 3) | (1ull << 6) | (1ull << 9) | (1ull << 12); // hands and feet
+
+// Immediately fatal limb loss: head, whole-body burst, hip-level thigh amputation (femoral shock + avoids
+// GTA VI's leg-clutching writhe animation grabbing empty air), or 2+ major limbs blown off at once.
+inline bool fatal_limb_loss(uint64_t severed, bool whole)
+{
+    if (whole || (severed & (kHeadMask | kThighMask))) return true;
+    uint64_t major = severed & ~kSmallMask;
+    int major_cnt = 0;
+    for (; major; major &= major - 1) ++major_cnt;
+    return major_cnt >= 2;
+}
 
 void kill_now(const vise::NativeHandle& ped)
 {
@@ -2016,6 +2283,7 @@ struct Bleeder {
     double start = 0, next_pool = 0, next_drop = 0, next_report = 0, next_scream = 0;
     int32_t from = 0;
     int reports = 0;
+    float duration = 30.f;    // bleed-out duration (shorter for catastrophic chest wounds, full bleed_seconds for limbs/gut)
     bool survive = false;     // lives on: down and writhing, never bled out
     bool missing_leg = false; // lost foot/calf/thigh: can never stand or mount a vehicle
     bool arterial = false;    // major limb/torso arterial bleed (faster pooling & drag trail)
@@ -2046,21 +2314,32 @@ bool is_bleeding(const vise::NativeHandle& ped)
     return false;
 }
 
-void enter_dying(const vise::NativeHandle& ped, bool survive = false, bool arterial = false)
+void enter_dying(const vise::NativeHandle& ped, bool survive = false, bool arterial = false, float bleed_dur = 0.f)
 {
     g_inv.invoke_void(SET_PED_DIES_WHEN_INJURED, ped, false);
     const int32_t lvl = (g_cfg.suffering_overhaul && arterial) ? int32_t(6) : int32_t(g_cfg.dying_level);
     g_inv.invoke_void(SET_PED_MIN_INJURY_LEVEL, ped, lvl);
-    g_inv.invoke_void(SET_PED_BLEEDOUT_TIME, ped, survive ? 3600.f : g_cfg.bleed_seconds); // survivors: the game never bleeds them out
+    const float dur = bleed_dur > 0.f ? bleed_dur : g_cfg.bleed_seconds;
+    g_inv.invoke_void(SET_PED_BLEEDOUT_TIME, ped, survive ? 3600.f : dur); // survivors: the game never bleeds them out
     g_inv.invoke_void(FAKE_SET_PED_LOCO_INJURED, ped, true, 1.0f);
 }
 
 void start_bleeding(const vise::NativeHandle& ped, const char* why, bool survive = false, bool missing_leg = false, bool dismembered = false, bool chest_trauma = false, bool gut_trauma = false)
 {
+    // Catastrophic center-mass chest wounds collapse quickly (~6-10s), gut/pelvis wounds bleed out
+    // in ~10-15s, and severed limbs / arterial extremity wounds use the full bleed_out_seconds.
+    const float bleed_dur = (chest_trauma && !dismembered)
+        ? std::clamp(g_cfg.bleed_seconds * 0.30f, 6.0f, 10.0f)
+        : (gut_trauma && !dismembered)
+        ? std::clamp(g_cfg.bleed_seconds * 0.45f, 10.0f, 15.0f)
+        : g_cfg.bleed_seconds;
     for (auto& b : g_bleeders)
         if (b.ped.lo == ped.lo && b.ped.hi == ped.hi) {
             if (missing_leg) b.missing_leg = true;
-            if (chest_trauma) b.chest_trauma = true;
+            if (chest_trauma) {
+                b.chest_trauma = true;
+                if (!b.dismembered) b.duration = (std::min)(b.duration, bleed_dur);
+            }
             if (gut_trauma) b.gut_trauma = true;
             const bool upgrade_dism = dismembered && !b.dismembered;
             const bool upgrade_fatal = b.survive && !survive;
@@ -2068,10 +2347,11 @@ void start_bleeding(const vise::NativeHandle& ped, const char* why, bool survive
             // already down: a fatal loss on top of a survivable one ends the survival
             if (upgrade_fatal) {
                 b.survive = false;
+                b.duration = bleed_dur;
                 b.start = g_time;
                 b.from = std::clamp(g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_HEALTH, ped), int32_t(2), int32_t(45));
                 b.last_hp = b.from;
-                if (g_cfg.log) logf(VISE_LOG_INFO, "overkill: %s on top, now bleeding out over %.0fs", why, g_cfg.bleed_seconds);
+                if (g_cfg.log) logf(VISE_LOG_INFO, "overkill: %s on top, now bleeding out over %.0fs", why, b.duration);
             }
             if ((upgrade_dism || upgrade_fatal) && g_cfg.suffering_overhaul && !g_cfg.pain_audition &&
                 !g_inv.call<bool>(vise::natives::FIRE::IS_ENTITY_ON_FIRE, ped)) {
@@ -2098,7 +2378,7 @@ void start_bleeding(const vise::NativeHandle& ped, const char* why, bool survive
     // cancel active AI / vehicle-mounting tasks, and buckle them off their feet so they never keep
     // walking on a missing foot or climb onto a motorcycle with a missing leg.
     // Set dies-when-injured=false BEFORE clamping health to <=45 so GTA VI never kills a standing ped on the drop.
-    if (g_cfg.dying) enter_dying(ped, survive, !survive);
+    if (g_cfg.dying) enter_dying(ped, survive, !survive, bleed_dur);
     const int32_t maimed_hp = survive ? (hp > 15 ? int32_t(45) : (std::max)(hp, int32_t(2)))
                                       : std::clamp(hp, int32_t(2), int32_t(45));
     if (hp > maimed_hp) {
@@ -2116,6 +2396,7 @@ void start_bleeding(const vise::NativeHandle& ped, const char* why, bool survive
         drop_limp(ped, g_cfg.dying ? 1600 : 8000);
     }
     Bleeder b{ped, g_time, g_time + 1.0, g_time + 0.5, g_time + 1.0, g_time + 2.4 + g_rng.next() * 2.0, maimed_hp, 0};
+    b.duration = bleed_dur;
     b.last_hp = maimed_hp;
     b.survive = survive;
     b.missing_leg = missing_leg;
@@ -2145,7 +2426,7 @@ void start_bleeding(const vise::NativeHandle& ped, const char* why, bool survive
     if (g_cfg.log) {
         if (survive) logf(VISE_LOG_INFO, "overkill: %s, %s and lives on", why, g_cfg.dying ? "down writhing" : "down");
         else logf(VISE_LOG_INFO, "overkill: %s, %s over %.0fs", why,
-                  g_cfg.dying ? "dying state (crawl and bleed out)" : "down and bleeding out", g_cfg.bleed_seconds);
+                  g_cfg.dying ? "dying state (crawl and bleed out)" : "down and bleeding out", b.duration);
     }
 }
 
@@ -2186,7 +2467,8 @@ void bleed_tick()
             }
         }
         if (!done) {
-            const double t = b.survive ? 0.0 : (g_time - b.start) / g_cfg.bleed_seconds;
+            const float dur = b.duration > 0.f ? b.duration : g_cfg.bleed_seconds;
+            const double t = b.survive ? 0.0 : (g_time - b.start) / dur;
             if (t >= 1.0) {
                 const int32_t b_hp = g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_HEALTH, b.ped);
                 const bool unconscious = (b_hp <= 10) && !g_inv.call<bool>(IS_PED_DYING, b.ped);
@@ -2201,7 +2483,7 @@ void bleed_tick()
                     g_inv.call<bool>(vise::natives::AUDIO::IS_ANY_SPEECH_PLAYING, b.ped) ||
                     g_inv.call<uint32_t>(vise::natives::AUDIO::_GET_PLAYING_SPEECH_CONTEXT, b.ped) != 0);
                 // Let any active Stage 4 death cry finish naturally (up to 1.8s grace) before kill_now.
-                if (!still_speaking || g_time >= b.start + static_cast<double>(g_cfg.bleed_seconds) + 1.8) {
+                if (!still_speaking || g_time >= b.start + static_cast<double>(dur) + 1.8) {
                     kill_now(b.ped);
                     if (g_cfg.log) logf(VISE_LOG_INFO, "overkill: bled out");
                     done = true;
@@ -2223,14 +2505,14 @@ void bleed_tick()
                         if (entering_veh) g_inv.invoke_void(vise::natives::TASK::CLEAR_PED_TASKS_IMMEDIATELY, b.ped);
                         else g_inv.invoke_void(vise::natives::TASK::CLEAR_PED_TASKS, b.ped);
                         drop_limp(b.ped, b.missing_leg ? 2500 : 1600);
-                        enter_dying(b.ped, b.survive, b.arterial);
+                        enter_dying(b.ped, b.survive, b.arterial, dur);
                         b.next_drop = g_time + 0.5;
                     } else if (g_time >= b.next_drop) {
                         const int32_t cur_hp = g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_HEALTH, b.ped);
                         if (cur_hp > 48) {
                             g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_HEALTH, b.ped, int32_t(45), vise::NativeHandle{}, false, false);
                         }
-                        enter_dying(b.ped, b.survive, b.arterial);
+                        enter_dying(b.ped, b.survive, b.arterial, dur);
                         b.next_drop = g_time + 0.5;
                     }
                     // Zero-guesswork speech hash spy (verbose logging only): captures exact GTA VI speech
@@ -2340,20 +2622,23 @@ void bleed_tick()
                             const double rem = (std::max)(1.0 - t, 0.05);
                             b.from = (std::min)(b.from, (std::max)(int32_t(2), int32_t(cur_hp / rem)));
                             b.last_hp = cur_hp;
-                        } else {
-                            // Pace HP smoothly over bleed_out_seconds against GTA VI's faster ~11s internal bleed drain.
+                        } else if (dur > 12.f) {
+                            // Pace HP smoothly over bleed_out_seconds against GTA VI's faster ~11s internal bleed drain
+                            // (only for long limb/gut bleed-outs; fast chest collapses let native bleed drain naturally).
                             const int32_t target_hp = (std::max)(int32_t(2), int32_t(b.from * (1.0 - t)));
                             if (cur_hp != target_hp) {
                                 g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_HEALTH, b.ped, target_hp, vise::NativeHandle{}, false, false);
                             }
                             b.last_hp = target_hp;
+                        } else {
+                            b.last_hp = cur_hp;
                         }
                     }
                 }
                 const float trail_eff = std::clamp(effective_blood() * g_cfg.bleed_trail_intensity, 0.f, 5.0f);
                 const int max_bleed_pools = static_cast<int>(std::clamp(14.f * trail_eff, 0.f, 36.f));
                 if (g_cfg.blood_pools && trail_eff > 0.01f && b.pools_dropped < max_bleed_pools &&
-                    (b.survive ? (g_time - b.start < 25.0) : (g_time - b.start < g_cfg.bleed_seconds))) {
+                    (b.survive ? (g_time - b.start < 25.0) : (g_time - b.start < dur))) {
                     const auto at = g_inv.call<vise::Vec3>(vise::natives::ENTITY::GET_ENTITY_COORDS, b.ped, true);
                     float moved = 0.f;
                     if (b.has_pool_pos) {
@@ -2399,7 +2684,7 @@ void queue_aftermath(const vise::NativeHandle& ped, uint64_t limbs, bool whole, 
 {
     int parts = 0;
     for (uint64_t m = limbs; m; m &= m - 1) ++parts;
-    const bool kill = alive && g_cfg.fatal_cuts && (whole || (limbs & kHeadMask));
+    const bool kill = alive && g_cfg.fatal_cuts && fatal_limb_loss(limbs, whole);
     if (kill) {
         // Silence any active speech immediately when a head or whole-body cut kills them.
         g_inv.invoke_void(vise::natives::AUDIO::STOP_CURRENT_PLAYING_SPEECH, ped, int32_t(0));
@@ -2624,13 +2909,13 @@ Tune class_tune(PClass c, bool scaled)
         set({5.0f, 1.8f, 2.8f, 3.8f, 1.8f, 2.8f, N, .45f});
         fall(25, 90, .65f); t.drop = .75f; break;
     case PcIntermediate:
-        // 5.56 / 7.62x39 rifles (round-count): 2-3 hand/foot (never 1-shot), 3-4 forearm/calf,
-        // 4-5 upper arm/thigh on living peds; 3-4 hand/foot, 5-6 forearm/calf, 6-8 upper arm/thigh, 8-11 head on corpses.
-        set({4.8f, 1.8f, 2.6f, 3.2f, 1.8f, 2.6f, 3.2f, .45f});
+        // 5.56 / 7.62x39 rifles (round-count): 1-2 hand/foot, 2-3 forearm/calf (mangles on 2),
+        // 3 upper arm/thigh (mangles on 2) in live gunfights; tempered on corpses by corpse_scale.
+        set({3.2f, 1.5f, 2.0f, 2.5f, 1.5f, 2.0f, 2.5f, .45f});
         fall(60, 350, .75f); t.drop = .75f; break;
     case PcFull:
-        // Battle rifles & LMGs (round-count): slightly punchier than 5.56 without melting like snipers.
-        set({4.2f, 1.6f, 2.2f, 2.8f, 1.6f, 2.2f, 2.8f, .40f});
+        // Battle rifles & LMGs (round-count): noticeably punchier than 5.56 without melting like snipers.
+        set({2.6f, 1.3f, 1.7f, 2.2f, 1.3f, 1.7f, 2.2f, .40f});
         fall(100, 450, .80f); t.drop = .70f; break;
     case PcSniper:
         // Bolt-action snipers (round-count, 12 s decay): 1 hand/foot, 1-2 forearm/calf/head, 2 upper arm/thigh.
@@ -2652,8 +2937,8 @@ Tune class_tune(PClass c, bool scaled)
         t.drop = .15f; break;
     case PcHeavyBlade:
         // Machete / Cleaver: never explodes heads on downward overhand chops; cleanly severs arms/hands/legs
-        // on 25-45% swings (dropping them to the floor); keeps torso at 0.50 so single slashes don't insta-down.
-        if (scaled) set({N, .20f, .25f, .28f, .22f, .28f, .25f, .50f}); else set({N, .4f, .6f, N, N, N, N, .5f});
+        // on real 30%+ blade chops while staying safely above 24% held-weapon melee kicks; keeps torso at 0.50.
+        if (scaled) set({N, .26f, .27f, .28f, .26f, .28f, .27f, .50f}); else set({N, .4f, .6f, N, N, N, N, .5f});
         t.drop = 1.f; break;
     case PcKnife:
         if (scaled) set({N, .38f, N, N, N, N, N, .5f}); else { t.cut = false; set({N, N, N, N, N, N, N, .5f}); }
@@ -2674,8 +2959,8 @@ inline float class_ref_dmg(PClass c)
     switch (c) {
     case PcPistol:       return 23.f;
     case PcMagnum:       return 50.f;
-    case PcIntermediate: return 26.f;
-    case PcFull:         return 35.f;
+    case PcIntermediate: return 21.f;
+    case PcFull:         return 26.f;
     case PcSniper:       return 70.f;
     case PcFifty:        return 120.f;
     case PcBuck: case PcSawn: case PcLongBuck: return 192.f;
@@ -2694,14 +2979,15 @@ inline int class_min_hits(PClass c, int tp)
         if (tp == PartHead || tp == PartUpperArm) return 3;
         return 2;
     case PcIntermediate:
-        if (tp == PartHead) return 5;
-        if (tp == PartUpperArm || tp == PartThigh) return 4;
-        if (tp == PartForearm || tp == PartCalf) return 3;
+        if (tp == PartHead) return 3;
+        if (tp == PartUpperArm || tp == PartThigh) return 3;
+        if (tp == PartForearm || tp == PartCalf) return 2;
         return 2;
     case PcFull:
-        if (tp == PartHead) return 4;
-        if (tp == PartUpperArm || tp == PartThigh) return 3;
-        return 2;
+        if (tp == PartHead) return 2;
+        if (tp == PartUpperArm || tp == PartThigh) return 2;
+        if (tp == PartForearm || tp == PartCalf) return 2;
+        return 1;
     case PcSniper:
         return (tp == PartUpperArm || tp == PartThigh) ? 2 : 1;
     default:
@@ -2914,6 +3200,8 @@ struct Tracked {
     bool animal_was_hostile = false; // mission/scripted/guard/K9 dog: never protected
     double pet_flee_cd = 0;     // cooldown between flee tasks if a peaceful ambient pet gets startled/aggroed
     uint64_t cut = 0;       // limbs already taken off
+    uint64_t mangled = 0;   // compound-fracture / mangled limbs already applied (bits 15..22)
+    uint64_t blocked = 0;   // limb bits rejected by this ped's outfit mesh (skip repeated submit spam)
     double hold_until = 0;  // cut through the gore API (a bite): the scan leaves it alone until then
     double seen_at = 0;     // when the scan first saw it (just spawned: health still being set up)
     double dead_at = 0;     // when it died (0: alive)
@@ -2921,6 +3209,11 @@ struct Tracked {
     int melee_hits = 0;     // landed player melee strikes in current fight
     double last_melee_at = 0;
     double last_splat_at = -100; // last blood added by a melee or gunshot strike
+    double last_wound_vfx_at = -100; // last per-shot entry bleeding wound VFX / blood-soak pass
+    double last_buckle_at = -100; // cooldown between leg-shot knee-buckle staggers
+    uint8_t arm_maim = 0;         // progressive arm injury level (1..3) degrading accuracy & shoot rate
+    uint8_t leg_hits = 0;         // non-fatal leg hits for knee-buckle stagger
+    bool props_knocked = false;   // hat/glasses/helmet already knocked off this ped
     bool head_blood_pending = false; // waiting for blunt-head-hit victim to land before pooling under SKEL_Head
     double head_blood_at = 0;
     double burn_start = 0;  // when this ped caught fire (0 = not burning)
@@ -2936,8 +3229,11 @@ struct Tracked {
     bool burn_downed = false;    // ped was already downed/maimed when ignited: keep them on the ground
     int32_t burn_from = 0;  // real remaining HP when burn timer began (decremented by gunfire/car hits)
     int32_t burn_last_hp = 0; // previous frame's buffered HP to detect gunfire without per-frame SET_ENTITY_HEALTH
-    float veh_dmg = 0;       // cumulative vehicle crush HP share over rolling 2.5 s window
+    float veh_dmg = 0;       // cumulative vehicle crush HP share over rolling window
+    uint8_t veh_hits = 0;    // vehicle crush ticks in current rolling window (separates 1st bumper tap from tire crush)
     double last_veh_at = 0;
+    double last_veh_cut_at = -100;    // cooldown between vehicle mangles/severs so impacts don't double-trigger
+    double last_corpse_veh_at = -100; // cooldown between corpse vehicle-touch crush pulses
     float limb_dmg[15] = {};  // normalized ballistic wound progress per exact limb (1.0 = baseline sever)
     uint8_t chain_hits[5] = {}; // ballistic hit count per limb chain (Head, LArm, RArm, LLeg, RLeg)
     double last_limb_at = 0;
@@ -3076,20 +3372,72 @@ cut_push::Push push_for(const vise::NativeHandle& ped, const Source& src, const 
     return cut_push::make(way, speed * (.9f + .2f * g_rng.next()), falls ? 0.05f : kind.lift);
 }
 
-// Wheel-crush weight multiplier from GTA vehicle class (GET_VEHICLE_CLASS):
-// bikes/cycles never crush limbs; light cars = 1.0x; SUVs/vans/off-road = 1.35x; semis/heavy trucks = 2.0x.
+// Wheel-crush weight multiplier from vehicle class (GET_VEHICLE_CLASS):
+// bikes/cycles never crush limbs; sedans/sports = 1.0x; muscle = 1.2x; SUVs/vans/pickups = 1.45x;
+// utility/buses = 1.75-1.85x; semis/heavy trucks = 2.25x.
 inline float vehicle_crush_weight_from_class(int32_t vcls)
 {
     switch (vcls) {
     case 8: case 13: return 0.0f;            // Motorcycles, Cycles
-    case 4:          return 1.15f;           // Muscle
-    case 2: case 9: case 12: case 18: return 1.35f; // SUVs, Off-Road, Vans, Emergency
-    case 11:         return 1.65f;           // Utility
-    case 17:         return 1.75f;           // Service (buses, trash trucks)
-    case 10: case 19: case 20: return 2.0f;  // Industrial, Military, Commercial (semis/trucks)
+    case 4:          return 1.20f;           // Muscle
+    case 2: case 9: case 12: case 18: return 1.45f; // SUVs, Off-Road, Vans, Emergency
+    case 11:         return 1.75f;           // Utility
+    case 17:         return 1.85f;           // Service (buses, trash trucks)
+    case 10: case 19: case 20: return 2.25f; // Industrial, Military, Commercial (semis/trucks)
     default:         return 1.0f;            // Compacts, Sedans, Coupes, Sports, Super, Classics
     }
 }
+constexpr uint64_t kPartialMask = 0xFFull << 15; // engine compound-fracture / mangled limb bits (15..22)
+constexpr uint64_t kPartialLegMask = (1ull << game::LThighPartial) | (1ull << game::LCalfPartial) |
+                                     (1ull << game::RThighPartial) | (1ull << game::RCalfPartial);
+
+inline uint64_t partial_bit_for(int limb)
+{
+    switch (limb) {
+    case game::LUpperArm: return 1ull << game::LUpperArmPartial;
+    case game::LForearm:  return 1ull << game::LForearmPartial;
+    case game::RUpperArm: return 1ull << game::RUpperArmPartial;
+    case game::RForearm:  return 1ull << game::RForearmPartial;
+    case game::LThigh:    return 1ull << game::LThighPartial;
+    case game::LCalf:     return 1ull << game::LCalfPartial;
+    case game::RThigh:    return 1ull << game::RThighPartial;
+    case game::RCalf:     return 1ull << game::RCalfPartial;
+    default: return 0;
+    }
+}
+
+inline uint64_t partial_mask_blocked_by(uint64_t cut)
+{
+    uint64_t m = 0;
+    if (cut & (1ull << game::LUpperArm)) m |= (1ull << game::LUpperArmPartial) | (1ull << game::LForearmPartial);
+    if (cut & (1ull << game::LForearm))  m |= (1ull << game::LForearmPartial);
+    if (cut & (1ull << game::RUpperArm)) m |= (1ull << game::RUpperArmPartial) | (1ull << game::RForearmPartial);
+    if (cut & (1ull << game::RForearm))  m |= (1ull << game::RForearmPartial);
+    if (cut & (1ull << game::LThigh))    m |= (1ull << game::LThighPartial) | (1ull << game::LCalfPartial);
+    if (cut & (1ull << game::LCalf))     m |= (1ull << game::LCalfPartial);
+    if (cut & (1ull << game::RThigh))    m |= (1ull << game::RThighPartial) | (1ull << game::RCalfPartial);
+    if (cut & (1ull << game::RCalf))     m |= (1ull << game::RCalfPartial);
+    return m;
+}
+
+inline int sever_limb_for_partial(uint64_t mangled, uint64_t cut)
+{
+    static constexpr int kPairs[][2] = {
+        {game::LCalfPartial,     game::LCalf},
+        {game::LThighPartial,    game::LThigh},
+        {game::RCalfPartial,     game::RCalf},
+        {game::RThighPartial,    game::RThigh},
+        {game::LForearmPartial,  game::LForearm},
+        {game::LUpperArmPartial, game::LUpperArm},
+        {game::RForearmPartial,  game::RForearm},
+        {game::RUpperArmPartial, game::RUpperArm},
+    };
+    for (const auto& p : kPairs) {
+        if ((mangled & (1ull << p[0])) && !(cut & (1ull << p[1]))) return p[1];
+    }
+    return -1;
+}
+
 constexpr uint32_t kUnarmed = 0x5595784Fu;
 
 // Engine-level non-vital killing blow interception (mortal_hits.hpp, title build 1.0.2.1).
@@ -3107,9 +3455,10 @@ std::atomic<uint32_t> g_stride{0};
 std::atomic<int> g_inside{0};
 
 // Immediately lethal / unintercepted: head, neck, heart/upper chest (Spine2/Spine3, non-explosive),
-// zero/unknown bone (falls, fire, script kills), unarmed fists, blunt melee, and fire/Molotov weapons.
-// Non-vital killing blows (arms, hands, legs, feet, lower gut/pelvis) drop victims into screaming bleed-out.
-bool vital(uint32_t bone, uint32_t weapon)
+// follow-up lower-torso hits on already-wounded peds (health < 110), zero/unknown bone (falls, fire,
+// script kills), unarmed fists, blunt melee, and fire/Molotov weapons.
+// Non-vital killing blows (arms, hands, legs, feet, or fresh lower gut) drop victims into screaming bleed-out.
+bool vital(uint32_t bone, uint32_t weapon, float health = 150.f)
 {
     if (!bone) return true;
     if (weapon == 0 || weapon == kUnarmed || weapon == 0x517AB3F0u) return true;
@@ -3117,15 +3466,81 @@ bool vital(uint32_t bone, uint32_t weapon)
     if (type == TBlunt) return true;
     if (const BonePart* p = part_of(bone); p && p->limb == game::Head) return true;
     if (bone == joaat32("SKEL_Neck_1") || bone == joaat32("SKEL_Neck_2")) return true;
-    if (bone != joaat32("SKEL_Spine3") && bone != joaat32("SKEL_Spine2")) return false;
-    return type != TLauncher && type != TThrown && type != TExplosion;
+    const bool explosive = (type == TLauncher || type == TThrown || type == TExplosion);
+    if (bone == joaat32("SKEL_Spine3") || bone == joaat32("SKEL_Spine2")) return !explosive;
+    if (!explosive && health < 110.f &&
+        (bone == joaat32("SKEL_Spine1") || bone == joaat32("SKEL_Spine0") ||
+         bone == joaat32("SKEL_Pelvis") || bone == joaat32("SKEL_ROOT")))
+        return true;
+    return false;
+}
+bool is_hand_or_foot_bone(uint32_t bone, uint32_t weapon)
+{
+    if (!bone || weapon == 0 || weapon == kUnarmed || weapon == 0x517AB3F0u) return false;
+    const int type = weapon_type(weapon);
+    if (type == TBlunt || type == TLauncher || type == TThrown || type == TExplosion || type == TVehicle) return false;
+    if (const BonePart* p = part_of(bone)) {
+        return p->limb == game::LHand || p->limb == game::RHand ||
+               p->limb == game::LFoot || p->limb == game::RFoot;
+    }
+    return false;
+}
+// Realistic center-mass & raised-upper-arm bullet damage floor applied natively inside the engine's
+// damage calculation (before health subtraction), so lethal shots trigger native red kill hitmarkers,
+// honor updates, kill stats, and kill audio without post-frame silent SET_ENTITY_HEALTH kills.
+float boost_bullet_damage(uint32_t bone, uint32_t weapon, float health, float damage)
+{
+    if (!bone || !weapon || weapon == kUnarmed || weapon == 0x517AB3F0u) return damage;
+    const int type = weapon_type(weapon);
+    const bool single_bullet_gun = (type == TPistol || type == TRevolver || type == TSmg ||
+                                    type == TCompactSmg || type == TRifle || type == TMg || type == TSniper);
+    if (!single_bullet_gun) return damage;
+    const int wi = weapon_index(weapon);
+    const PClass cls = wi >= 0 ? kWeapons[wi].cls : kTypeClass[type];
+    // Multi-pellet shotguns call on_hit per pellet and already hit hard natively; .22 stays light.
+    if (cls == PcBuck || cls == PcSawn || cls == PcLongBuck || cls == PcSmall || cls == PcNone) return damage;
+
+    const bool chest_hit = is_chest_or_neck_bone(bone);
+    const BonePart* bp = part_of(bone);
+    const bool torso_hit = chest_hit || !bp || bp->limb < 0;
+    const bool upper_arm_hit = !torso_hit && bp &&
+        (bp->limb == game::LUpperArm || bp->limb == game::RUpperArm);
+    if (!torso_hit && !upper_arm_hit) return damage;
+
+    const bool high_power = (cls == PcIntermediate || cls == PcFull || cls == PcSniper ||
+                             cls == PcFifty || cls == PcMagnum);
+    const bool instant_chest = (cls == PcSniper || cls == PcFifty);
+    float floor_dmg = 0.f;
+    if (health <= 49.f) {
+        if (torso_hit) {
+            floor_dmg = high_power ? (health + 10.f) : (chest_hit ? 46.f : 38.f);
+        } else if (upper_arm_hit) {
+            floor_dmg = high_power ? 42.f : 30.f;
+        }
+    } else {
+        if (chest_hit) {
+            floor_dmg = instant_chest ? (health + 10.f)
+                      : high_power    ? 82.f
+                                      : 72.f;
+        } else if (torso_hit) {
+            floor_dmg = high_power ? 64.f : 58.f;
+        } else if (upper_arm_hit) {
+            floor_dmg = high_power ? 50.f : 38.f;
+        }
+    }
+    float out = (std::max)(damage, floor_dmg);
+    // Never let a center-mass gunshot stall on GTA VI's 10 HP unconscious cap.
+    if (torso_hit && health - out <= 15.f) {
+        out = (std::max)(out, health + 10.f);
+    }
+    return out;
 }
 #ifndef _WIN32
 __attribute__((ms_abi))
 #endif
 float on_hit(uintptr_t ped, uintptr_t result, float health, float damage, uintptr_t hit)
 {
-    if (!kills(health, damage)) return damage;
+    if (health <= 0.f || damage <= 1.f) return damage;
     float counts = damage;
     ++g_inside;
 #ifdef _WIN32
@@ -3133,12 +3548,16 @@ float on_hit(uintptr_t ped, uintptr_t result, float health, float damage, uintpt
         const uintptr_t storage = g_storage;
         const uint32_t stride = g_stride;
         const uint64_t slot = storage && stride && ped >= storage ? (ped - storage) / stride : kSlots;
-        if (slot < kSlots && slots[slot].may) {
+        if (slot < kSlots && slots[slot].may.load(std::memory_order_acquire)) {
             uint32_t bone = 0;
             const uint64_t handle = *reinterpret_cast<const uint64_t*>(result + 0x48);
             const uint32_t weapon = *reinterpret_cast<const uint32_t*>(hit + 0x7C);
             reinterpret_cast<void (*)(uint32_t*, uint64_t)>(g_base + bone_name_rva)(&bone, handle);
-            counts = weigh(slots[slot], os::ticks_ms(), vital(bone, weapon), health, damage, bone, weapon);
+            counts = boost_bullet_damage(bone, weapon, health, damage);
+            if (kills(health, counts)) {
+                counts = weigh(slots[slot], os::ticks_ms(), vital(bone, weapon, health), health, counts,
+                               bone, weapon, is_hand_or_foot_bone(bone, weapon));
+            }
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         counts = damage;
@@ -3147,14 +3566,25 @@ float on_hit(uintptr_t ped, uintptr_t result, float health, float damage, uintpt
     const uintptr_t storage = g_storage;
     const uint32_t stride = g_stride;
     const uint64_t slot = storage && stride && ped >= storage ? (ped - storage) / stride : kSlots;
-    if (slot < kSlots && slots[slot].may) {
-        uint32_t bone = 0;
-        uint64_t handle = 0;
+    if (slot < kSlots) {
         uint32_t weapon = 0;
-        uint64_t ret = 0;
-        if (rd(result + 0x48, handle) && rd(hit + 0x7C, weapon) &&
-            os::call_game(g_base + bone_name_rva, ret, reinterpret_cast<uintptr_t>(&bone), handle)) {
-            counts = weigh(slots[slot], os::ticks_ms(), vital(bone, weapon), health, damage, bone, weapon);
+        if (rd(hit + 0x7C, weapon) && weapon != 0) {
+            slots[slot].hit_weapon.store(weapon, std::memory_order_relaxed);
+            const uint32_t ms = os::ticks_ms();
+            slots[slot].hit_ms.store(ms ? ms : 1, std::memory_order_release);
+        }
+        if (slots[slot].may.load(std::memory_order_acquire)) {
+            uint32_t bone = 0;
+            uint64_t handle = 0;
+            uint64_t ret = 0;
+            if (weapon != 0 && rd(result + 0x48, handle) &&
+                os::call_game(g_base + bone_name_rva, ret, reinterpret_cast<uintptr_t>(&bone), handle)) {
+                counts = boost_bullet_damage(bone, weapon, health, damage);
+                if (kills(health, counts)) {
+                    counts = weigh(slots[slot], os::ticks_ms(), vital(bone, weapon, health), health, counts,
+                                   bone, weapon, is_hand_or_foot_bone(bone, weapon));
+                }
+            }
         }
     }
 #endif
@@ -3221,7 +3651,7 @@ float corpse_share(const Source& s)
     return kTypeShare[s.type];
 }
 constexpr float kSmallestHit = .05f; // below this share of health a hit is never looked at
-Source hit_source(const vise::NativeHandle& ped, const vise::NativeHandle& player, const vise::Vec3& at, bool blast, bool by_vehicle, bool dead)
+Source hit_source(uint32_t slot, const vise::NativeHandle& ped, const vise::NativeHandle& player, const vise::Vec3& at, bool blast, bool by_vehicle, bool dead)
 {
     Source s;
     const auto who = g_inv.call<vise::NativeHandle>(vise::natives::ENTITY::_GET_ENTITY_MOST_RECENT_DAMAGER, ped);
@@ -3268,8 +3698,14 @@ Source hit_source(const vise::NativeHandle& ped, const vise::NativeHandle& playe
             }
         }
     }
-    // what killed them, if this was the kill; else what the one who hurt them holds
+    // Prefer the exact engine weapon hash from mortal_hook::on_hit (living hits) or GET_PED_CAUSE_OF_DEATH
+    // (killing blows) before falling back to current_weapon(who), so unarmed kicks/shoves while holding a
+    // blade or firearm never inherit the held weapon's dismemberment rules.
     if (dead) s.hash = g_inv.call<uint32_t>(vise::natives::PED::GET_PED_CAUSE_OF_DEATH, ped);
+    if (!s.hash) {
+        const uint32_t hook_w = mortal::recent_weapon(slot, os::ticks_ms(), 300);
+        if (hook_w != 0) s.hash = hook_w;
+    }
     const bool known_env_or_unarmed =
         s.hash == kUnarmed ||
         s.hash == joaat32("WEAPON_FALL") ||
@@ -3355,9 +3791,10 @@ void scan()
     float corpse_hit_bone_err = 0.f;
     uint32_t corpse_hit_weapon = 0;
     const char* corpse_hit_src = "corpse-imp";
+    bool corpse_melee_hit = false;
     if (!settling && player.valid() && g_inv.call<bool>(vise::natives::PED::IS_PED_SHOOTING, player)) {
         static double prev_corpse_shot_at = -100.0;
-        if (g_time - prev_corpse_shot_at >= 0.095) {
+        if (g_time - prev_corpse_shot_at >= 0.075) {
             if (auto pw = vise::game::Weapon(g_inv).current_weapon(player)) {
                 const int ptype = weapon_type(*pw);
                 const bool p_bullet = is_firearm_type(ptype) && ptype != TLauncher;
@@ -3409,11 +3846,22 @@ void scan()
                                 const float cz = ray_a.z + abz * t - pt.z;
                                 return cx * cx + cy * cy + cz * cz;
                             };
-                            float best_d2 = 0.12f * 0.12f;
+                            float best_d2 = 0.14f * 0.14f;
+                            struct LimbSeg { uint32_t a, b, target; };
+                            static constexpr LimbSeg kLimbSegs[] = {
+                                {joaat32("SKEL_L_UpperArm"), joaat32("SKEL_L_Forearm"), joaat32("SKEL_L_UpperArm")},
+                                {joaat32("SKEL_L_Forearm"),  joaat32("SKEL_L_Hand"),    joaat32("SKEL_L_Forearm")},
+                                {joaat32("SKEL_R_UpperArm"), joaat32("SKEL_R_Forearm"), joaat32("SKEL_R_UpperArm")},
+                                {joaat32("SKEL_R_Forearm"),  joaat32("SKEL_R_Hand"),    joaat32("SKEL_R_Forearm")},
+                                {joaat32("SKEL_L_Thigh"),    joaat32("SKEL_L_Calf"),    joaat32("SKEL_L_Thigh")},
+                                {joaat32("SKEL_L_Calf"),     joaat32("SKEL_L_Foot"),    joaat32("SKEL_L_Calf")},
+                                {joaat32("SKEL_R_Thigh"),    joaat32("SKEL_R_Calf"),    joaat32("SKEL_R_Thigh")},
+                                {joaat32("SKEL_R_Calf"),     joaat32("SKEL_R_Foot"),    joaat32("SKEL_R_Calf")},
+                            };
                             for (uint32_t ci = 0; ci < pool.capacity; ++ci) {
                                 const Tracked& ct = g_peds[ci];
                                 if (ct.id == 0 || ct.skip || ct.health > 0 || ct.dead_at <= 0.0 ||
-                                    g_time < ct.hold_until || g_time - ct.dead_at < 0.45 ||
+                                    g_time < ct.hold_until || g_time - ct.dead_at < 0.14 ||
                                     (ct.cut & game::burst_mask) == game::burst_mask)
                                     continue;
                                 uint32_t cid = 0;
@@ -3424,31 +3872,166 @@ void scan()
                                 const auto cpos = g_inv.call<vise::Vec3>(vise::natives::ENTITY::GET_ENTITY_COORDS, ch, true);
                                 float ct_seg = 0.f;
                                 if (seg_dist2(cpos, ct_seg) > 1.6f * 1.6f) continue;
+                                auto try_corpse_pt = [&](const BonePart* bp, const vise::Vec3& pt, float max_r2) {
+                                    float bt_seg = 0.f;
+                                    const float d2 = seg_dist2(pt, bt_seg);
+                                    if (bt_seg > 0.01f && d2 < max_r2 && d2 < best_d2) {
+                                        best_d2 = d2;
+                                        corpse_hit_slot = ci;
+                                        corpse_hit_part = bp;
+                                        corpse_hit_weapon = *pw;
+                                        const float sdx = ppos.x - pt.x, sdy = ppos.y - pt.y, sdz = ppos.z - pt.z;
+                                        corpse_hit_dist = std::sqrt(sdx * sdx + sdy * sdy + sdz * sdz);
+                                        corpse_hit_bone_err = std::sqrt(d2);
+                                    }
+                                };
                                 for (uint32_t ref : kNearest) {
                                     const BonePart* bp = part_of(ref);
                                     if (!bp) continue;
                                     if (bp->limb >= 0 && (ct.cut & (1ull << bp->limb))) continue;
                                     vise::Vec3 bpos{};
                                     if (!bone_position(ch, ref, bpos)) continue;
-                                    float bt_seg = 0.f;
-                                    const float d2 = seg_dist2(bpos, bt_seg);
-                                    if (bt_seg > 0.01f && d2 < best_d2) {
-                                        best_d2 = d2;
-                                        corpse_hit_slot = ci;
-                                        corpse_hit_part = bp;
-                                        corpse_hit_weapon = *pw;
-                                        const float sdx = ppos.x - bpos.x, sdy = ppos.y - bpos.y, sdz = ppos.z - bpos.z;
-                                        corpse_hit_dist = std::sqrt(sdx * sdx + sdy * sdy + sdz * sdz);
-                                        corpse_hit_bone_err = std::sqrt(d2);
+                                    const float max_r2 = bp->limb < 0 ? (0.105f * 0.105f) : (0.14f * 0.14f);
+                                    try_corpse_pt(bp, bpos, max_r2);
+                                }
+                                // Sample along each arm & leg bone shaft so shots hitting mid-forearm/bicep/calf/thigh
+                                // never fall into a dead zone between joint endpoints.
+                                for (const LimbSeg& seg : kLimbSegs) {
+                                    const BonePart* bp = part_of(seg.target);
+                                    if (!bp || bp->limb < 0 || (ct.cut & (1ull << bp->limb))) continue;
+                                    vise::Vec3 pa{}, pb{};
+                                    if (!bone_position(ch, seg.a, pa) || !bone_position(ch, seg.b, pb)) continue;
+                                    const float ldx = pb.x - pa.x, ldy = pb.y - pa.y, ldz = pb.z - pa.z;
+                                    if (ldx * ldx + ldy * ldy + ldz * ldz > 0.65f * 0.65f) continue;
+                                    for (float f : {0.33f, 0.67f}) {
+                                        const vise::Vec3 mp{pa.x + ldx * f, pa.y + ldy * f, pa.z + ldz * f};
+                                        try_corpse_pt(bp, mp, 0.14f * 0.14f);
                                     }
                                 }
                             }
-                            // If the closest bone was torso (limb < 0), discard so chest shots never snap to limbs.
-                            if (corpse_hit_part && corpse_hit_part->limb < 0) {
-                                corpse_hit_slot = UINT32_MAX;
-                                corpse_hit_part = nullptr;
+                            // Keep torso corpse hits (limb < 0) so shooting a corpse's chest still applies
+                            // per-shot anatomical bullet wounds, blood-soak, and splatter (part->limb < 0
+                            // naturally skips limb dismemberment later in scan()).
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Downed & corpse melee strike table + physical hand-contact corpse chop detection:
+    // 1) Keep GroundStabTable synced with the player's held weapon so pressing attack near a downed ped
+    //    or corpse performs the real downward machete chop / knife stab / 1-hand blunt blow instead of kicking.
+    // 2) For dead corpses (where GTA VI stops firing native melee damage), sample the player's weapon hand
+    //    (SKEL_R_Hand) at swing apex (+0.22s): ONLY triggers when the hand actually plunges downward toward
+    //    the ground (hand.z <= player_pos.z + 0.15) and physically reaches within 0.85 m of a corpse bone
+    //    so horizontal mid-air swings never falsely hit nearby bodies.
+    if (!settling && player.valid()) {
+        auto pw = (!player_in_veh && g_cfg.corpse_melee) ? vise::game::Weapon(g_inv).current_weapon(player)
+                                                         : std::optional<uint32_t>{};
+        const int ptype = pw ? weapon_type(*pw) : TOther;
+        const int pwi = pw ? weapon_index(*pw) : -1;
+        const PClass pcls = pwi >= 0 ? kWeapons[pwi].cls : kTypeClass[ptype];
+        ground_stab::Pool want_pool = ground_stab::Pool::None;
+        if (pw && g_cfg.corpse_melee && !player_in_veh) {
+            if (pcls == PcHeavyBlade) {
+                want_pool = ground_stab::Pool::Chops;
+            } else if (ptype == TBlade) {
+                want_pool = ground_stab::Pool::Stabs;
+            } else if (ptype == TBlunt) {
+                // 1-handed blunt tools whose vanilla ground attack falls back to stomping
+                // (2-handed bats/shovels/pipes already swing downward natively).
+                const uint32_t h = *pw;
+                const bool one_hand_blunt = (h == 0xF59F9D17u || h == 0x92B24A47u || h == 0xD39BACD9u ||
+                                             h == 0xC64CC482u || h == 0x6531E559u || h == joaat32("WEAPON_NIGHTSTICK") ||
+                                             h == joaat32("WEAPON_HAMMER") || h == joaat32("WEAPON_CROWBAR") ||
+                                             h == joaat32("WEAPON_WRENCH"));
+                if (one_hand_blunt) want_pool = ground_stab::Pool::Blows;
+            }
+        }
+        const bool busy_melee = g_inv.call<bool>(vise::natives::PED::IS_PED_PERFORMING_MELEE_ACTION,
+                                                 player, int32_t(0x8000), uint32_t(0));
+        ground_stab::sync(want_pool, busy_melee);
+
+        if (g_cfg.corpse_melee && corpse_hit_slot == UINT32_MAX && !player_in_veh &&
+            (ptype == TBlade || ptype == TBlunt)) {
+            static bool prev_melee_swing = false;
+            static double swing_start_at = -100.0;
+            static double swing_end_at = -100.0;
+            static double next_melee_allowed = -100.0;
+            static bool swing_hit_done = false;
+            static uint32_t swing_weapon = 0;
+            // Detect both standard attacks (0x0001) and ground-strike/execution animations (0x8000).
+            const bool swinging = busy_melee ||
+                g_inv.call<bool>(vise::natives::PED::IS_PED_PERFORMING_MELEE_ACTION,
+                                 player, int32_t(1), uint32_t(0));
+            if (swinging && !prev_melee_swing && g_time >= next_melee_allowed) {
+                swing_start_at = g_time;
+                swing_end_at = g_time + 0.85;
+                swing_hit_done = false;
+                swing_weapon = *pw;
+            }
+            prev_melee_swing = swinging;
+            // Continuously watch SKEL_R_Hand through the downward arc (0.12..0.85s after swing start):
+            // fires once on the exact frame the weapon hand plunges below waist height and physically
+            // reaches a corpse bone (air swings stay at chest height and never trigger).
+            if (!swing_hit_done && g_time >= swing_start_at + 0.12 && g_time <= swing_end_at) {
+                vise::Vec3 hand_pos{};
+                if (*pw == swing_weapon && bone_position(player, joaat32("SKEL_R_Hand"), hand_pos) &&
+                    hand_pos.z <= player_pos.z + 0.18f) {
+                    float best_limb_d2 = 0.85f * 0.85f;
+                    float best_torso_d2 = 0.70f * 0.70f;
+                    uint32_t limb_slot = UINT32_MAX, torso_slot = UINT32_MAX;
+                    const BonePart* limb_bp = nullptr;
+                    const BonePart* torso_bp = nullptr;
+                    float limb_dist = 0.f, torso_dist = 0.f;
+                    for (uint32_t ci = 0; ci < pool.capacity; ++ci) {
+                        const Tracked& ct = g_peds[ci];
+                        if (ct.id == 0 || ct.skip || ct.health > 0 || ct.dead_at <= 0.0 ||
+                            g_time < ct.hold_until || g_time - ct.dead_at < 0.25 ||
+                            (ct.cut & game::burst_mask) == game::burst_mask)
+                            continue;
+                        uint32_t cid = 0;
+                        if (!game::pool_id(pool, ci, cid) || cid != ct.id) continue;
+                        void* cent = reinterpret_cast<void*>(pool.storage + ci * uintptr_t(pool.stride));
+                        vise::NativeHandle ch{};
+                        if (!game::to_handle(cent, ch)) continue;
+                        if (spared(ch, partner, your_group)) continue;
+                        const auto cpos = g_inv.call<vise::Vec3>(vise::natives::ENTITY::GET_ENTITY_COORDS, ch, true);
+                        const float dx = cpos.x - player_pos.x, dy = cpos.y - player_pos.y, dz = cpos.z - player_pos.z;
+                        if (dx * dx + dy * dy > 1.55f * 1.55f || std::fabs(dz) > 1.25f) continue;
+                        const float pdist = std::sqrt(dx * dx + dy * dy + dz * dz);
+                        for (uint32_t ref : kNearest) {
+                            const BonePart* bp = part_of(ref);
+                            if (!bp) continue;
+                            if (bp->limb >= 0 && (ct.cut & (1ull << bp->limb))) continue;
+                            vise::Vec3 bpos{};
+                            if (!bone_position(ch, ref, bpos)) continue;
+                            const float bx = bpos.x - hand_pos.x, by = bpos.y - hand_pos.y, bz = bpos.z - hand_pos.z;
+                            const float d2 = bx * bx + by * by + bz * bz;
+                            if (bp->limb >= 0 && d2 < best_limb_d2) {
+                                best_limb_d2 = d2;
+                                limb_slot = ci;
+                                limb_bp = bp;
+                                limb_dist = pdist;
+                            } else if (bp->limb < 0 && d2 < best_torso_d2) {
+                                best_torso_d2 = d2;
+                                torso_slot = ci;
+                                torso_bp = bp;
+                                torso_dist = pdist;
                             }
                         }
+                    }
+                    if (limb_slot != UINT32_MAX || torso_slot != UINT32_MAX) {
+                        const bool use_limb = (limb_slot != UINT32_MAX);
+                        corpse_hit_slot = use_limb ? limb_slot : torso_slot;
+                        corpse_hit_part = use_limb ? limb_bp : torso_bp;
+                        corpse_hit_weapon = swing_weapon;
+                        corpse_hit_dist = use_limb ? limb_dist : torso_dist;
+                        corpse_hit_bone_err = std::sqrt(use_limb ? best_limb_d2 : best_torso_d2);
+                        corpse_hit_src = "melee-corpse";
+                        corpse_melee_hit = true;
+                        swing_hit_done = true;
+                        next_melee_allowed = g_time + 0.45;
                     }
                 }
             }
@@ -3473,12 +4056,53 @@ void scan()
             }
         }
     }
-    // Optional peaceful ambient pet protection (zero human NPCs are ever made invincible).
+    // Player's active vehicle (used by both peaceful ambient pet collision protection and corpse vehicle crush).
     const vise::NativeHandle player_veh =
-        (g_cfg.protect_animals && player.valid() &&
-         g_inv.call<bool>(vise::natives::PED::IS_PED_IN_ANY_VEHICLE, player, false))
+        (player_in_veh && player.valid())
             ? g_inv.call<vise::NativeHandle>(vise::natives::PED::GET_VEHICLE_PED_IS_USING, player, false)
             : vise::NativeHandle{};
+    float player_veh_mph = 0.f;
+    float player_veh_weight = 1.0f;
+    if (player_veh.valid()) {
+        const float spd = g_inv.call<float>(vise::natives::ENTITY::GET_ENTITY_SPEED, player_veh);
+        if (std::isfinite(spd) && spd >= 0.f) player_veh_mph = spd * 2.23694f;
+        if (auto vcls = g_inv.try_call<int32_t>(vise::natives::VEHICLE::GET_VEHICLE_CLASS, player_veh))
+            player_veh_weight = vehicle_crush_weight_from_class(*vcls);
+    }
+    const auto set_pet_protection = [&](const vise::NativeHandle& ph, bool on) {
+        constexpr uint32_t kAllRagdollBlock = 0x001FFFFFu;
+        g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_INVINCIBLE, ph, on);
+        g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_PROOFS, ph, on ? int32_t(0xFF) : int32_t(0), on);
+        g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL, ph, !on);
+        g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT, ph, !on);
+        g_inv.invoke_void(vise::natives::PED::_SET_PED_TO_DISABLE_RAGDOLL, ph, on);
+        g_inv.invoke_void(vise::natives::PED::_SET_PED_RAGDOLL_ON_COLLISION, ph, !on);
+        if (on) g_inv.invoke_void(vise::natives::PED::SET_RAGDOLL_BLOCKING_FLAGS, ph, kAllRagdollBlock);
+        else    g_inv.invoke_void(vise::natives::PED::CLEAR_RAGDOLL_BLOCKING_FLAGS, ph, kAllRagdollBlock);
+    };
+    const auto maintain_protected_pet = [&](const vise::NativeHandle& ph, Tracked& pt) {
+        if (g_inv.call<bool>(vise::natives::FIRE::IS_ENTITY_ON_FIRE, ph)) {
+            g_inv.invoke_void(vise::natives::FIRE::STOP_ENTITY_FIRE, ph);
+        }
+        // Heal any graze sustained on the exact stream-in frame before our scan saw the pet.
+        if (pt.max_health > 0) {
+            const int32_t hp_now = g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_HEALTH, ph);
+            if (hp_now > 0 && hp_now < pt.max_health) {
+                g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_HEALTH, ph, pt.max_health, vise::NativeHandle{}, false, false);
+            }
+        }
+        // Disable player-vehicle collision for this frame (applied on spawn tick and every subsequent tick).
+        if (player_veh.valid()) {
+            g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_NO_COLLISION_ENTITY, ph, player_veh, true);
+            g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_NO_COLLISION_ENTITY, player_veh, ph, true);
+        }
+        // Wipe any stock bullet/impact blood decals so invincible peaceful pets stay clean.
+        if (g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_PED, ph) ||
+            g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE, ph)) {
+            g_inv.invoke_void(vise::natives::PED::CLEAR_PED_BLOOD_DAMAGE, ph);
+            g_inv.invoke_void(vise::natives::ENTITY::CLEAR_ENTITY_LAST_DAMAGE_ENTITY, ph);
+        }
+    };
     for (uint32_t i = 0; i < pool.capacity; ++i) {
         uint32_t id = 0;
         Tracked& t = g_peds[i];
@@ -3505,25 +4129,35 @@ void scan()
             t.max_health = g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_MAX_HEALTH, h);
             t.health = g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_HEALTH, h);
             if (t.is_animal) {
-                const bool is_mission = g_inv.call<bool>(vise::natives::ENTITY::IS_ENTITY_A_MISSION_ENTITY, h) ||
-                                        g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_POPULATION_TYPE, h) >= 7;
+                const int32_t pop_type = g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_POPULATION_TYPE, h);
+                const bool mission_ent = g_inv.call<bool>(vise::natives::ENTITY::IS_ENTITY_A_MISSION_ENTITY, h);
+                // Only exclude mission/scripted DOGS (guard/police K9s); cats are never hostile enemies,
+                // and harnessed scenario/ambient pet cats can carry mission or pop_type >= 7 flags.
+                const bool is_mission = t.is_dog && (mission_ent || pop_type >= 7);
                 const bool hostile =
                     (player.valid() && g_inv.call<bool>(vise::natives::PED::IS_PED_IN_COMBAT, h, player)) ||
                     g_inv.call<bool>(vise::natives::PED::IS_PED_IN_MELEE_COMBAT, h);
                 if (is_mission || hostile) {
                     // Mission, scripted, guard, or police K9 dogs remain completely normal & hostile.
                     t.animal_was_hostile = true;
+                    if (g_cfg.log && g_cfg.protect_animals) {
+                        logf(VISE_LOG_INFO, "overkill: [%.2fs] skipped hostile/mission %s (model=0x%016llX, pop=%d, mission=%d, hostile=%d)",
+                             g_time, t.is_dog ? "dog" : "cat", (unsigned long long)animal_mdl, pop_type, mission_ent ? 1 : 0, hostile ? 1 : 0);
+                    }
                 } else if (g_cfg.protect_animals) {
-                    g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_INVINCIBLE, h, true);
-                    g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_PROOFS, h, int32_t(0xFF), true);
-                    g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL, h, false);
-                    g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT, h, false);
+                    set_pet_protection(h, true);
                     t.animal_protected = true;
+                    maintain_protected_pet(h, t);
                     if (g_cfg.log) {
-                        logf(VISE_LOG_INFO, "overkill: [%.2fs] protected peaceful %s (model=0x%016llX, max_hp=%d)",
-                             g_time, t.is_dog ? "dog" : "cat", (unsigned long long)animal_mdl, t.max_health);
+                        logf(VISE_LOG_INFO, "overkill: [%.2fs] protected peaceful %s (model=0x%016llX, max_hp=%d, pop=%d, mission=%d)",
+                             g_time, t.is_dog ? "dog" : "cat", (unsigned long long)animal_mdl, t.max_health, pop_type, mission_ent ? 1 : 0);
                     }
                 }
+            } else if (!is_player && !is_human && g_cfg.log && g_cfg.protect_animals && t.max_health >= 30 && t.max_health <= 120) {
+                const int32_t pop_type = g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_POPULATION_TYPE, h);
+                const bool mission_ent = g_inv.call<bool>(vise::natives::ENTITY::IS_ENTITY_A_MISSION_ENTITY, h);
+                logf(VISE_LOG_INFO, "overkill: [%.2fs] unprotected non-human (model=0x%016llX, max_hp=%d, pop=%d, mission=%d)",
+                     g_time, (unsigned long long)animal_mdl, t.max_health, pop_type, mission_ent ? 1 : 0);
             }
             if (t.health <= 0) t.dead_at = g_time;
             continue;
@@ -3533,19 +4167,10 @@ void scan()
             if (!game::to_handle(ent, h)) continue;
             if (g_cfg.protect_animals && !t.animal_was_hostile) {
                 if (!t.animal_protected) {
-                    g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_INVINCIBLE, h, true);
-                    g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_PROOFS, h, int32_t(0xFF), true);
-                    g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL, h, false);
-                    g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT, h, false);
+                    set_pet_protection(h, true);
                     t.animal_protected = true;
                 }
-                if (g_inv.call<bool>(vise::natives::FIRE::IS_ENTITY_ON_FIRE, h)) {
-                    g_inv.invoke_void(vise::natives::FIRE::STOP_ENTITY_FIRE, h);
-                }
-                if (player_veh.valid()) {
-                    g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_NO_COLLISION_ENTITY, h, player_veh, false);
-                    g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_NO_COLLISION_ENTITY, player_veh, h, false);
-                }
+                maintain_protected_pet(h, t);
                 // If a peaceful ambient pet tries to aggro (e.g. its owner was caught in a firefight),
                 // break its combat task and send it fleeing safely away instead of forcing the player to kill it.
                 const bool trying_to_bite =
@@ -3558,10 +4183,7 @@ void scan()
                     if (g_cfg.log) logf(VISE_LOG_INFO, "overkill: [%.2fs] peaceful ambient pet calmed -> fleeing safely", g_time);
                 }
             } else if (t.animal_protected) {
-                g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_INVINCIBLE, h, false);
-                g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_PROOFS, h, int32_t(0), false);
-                g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL, h, true);
-                g_inv.invoke_void(vise::natives::PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT, h, true);
+                set_pet_protection(h, false);
                 t.animal_protected = false;
             }
             continue;
@@ -3572,11 +4194,14 @@ void scan()
         if (player.valid() && h.lo == player.lo && h.hi == player.hi) { g_player_id = id; t.skip = true; mortal::forbid(i); continue; }
 
         int32_t now = g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_HEALTH, h);
-        if (t.burn_start > 0.0) {
+        // Keep mortal_hits armed on living non-burning peds: on standing peds (now > 49) it intercepts
+        // non-vital killing blows into bleed-out; on downed peds (now <= 49) weigh() ONLY prevents hand/foot
+        // shots from killing while letting every vital/core/limb finishing shot kill cleanly with zero sponge.
+        if (t.burn_start > 0.0 || now <= 0) {
             mortal::forbid(i);
         } else if (g_time >= t.next_may) {
             t.next_may = g_time + 0.25;
-            const bool may = g_cfg.mortal_hits && g_cfg.fatal_cuts && g_cfg.dying && now > 0 && !settling &&
+            const bool may = g_cfg.mortal_hits && g_cfg.fatal_cuts && g_cfg.dying && !settling &&
                              !vehicle_impacts::seated(h) && !spared(h, partner, your_group);
             mortal::allow(i, may, is_bleeding(h), os::ticks_ms());
         }
@@ -3710,12 +4335,10 @@ void scan()
                             drop_limp(h, 3000);
                         }
                         const double rem_s = eff_dur - (g_time - t.burn_start);
-                        // Phase 2a (~3.6s left): stop full-lung fire screams and slump the body limp FIRST so
-                        // Euphoria finishes buckling/settling before the soft suffocation audio begins.
+                        // Phase 2a (~3.6s left): block NEW full-lung fire screams without chopping an
+                        // already-playing scream mid-syllable, and slump the body limp first.
                         if (g_cfg.suffering_overhaul && !g_cfg.pain_audition && !t.burn_slumped && rem_s <= 3.6) {
                             t.burn_slumped = true;
-                            g_inv.invoke_void(vise::natives::AUDIO::STOP_CURRENT_PLAYING_SPEECH, h, int32_t(0));
-                            g_inv.invoke_void(vise::natives::AUDIO::STOP_CURRENT_PLAYING_AMBIENT_SPEECH, h, int32_t(0));
                             g_inv.invoke_void(vise::natives::AUDIO::STOP_PED_SPEAKING, h, true);
                             set_suffering_mood(h, 3);
                             if (t.burn_style == 1) {
@@ -3726,12 +4349,18 @@ void scan()
                                 drop_limp(h, 4000);
                             }
                         }
-                        // Phase 2b (~2.7s left, ~0.9s after slump): body is now limp on the ground -> fire seared-airway suffocation.
-                        if (g_cfg.suffering_overhaul && !g_cfg.pain_audition && !t.burn_suffocate && rem_s <= 2.7) {
+                        // Phase 2b (~2.7s left): wait for any in-flight fire scream to finish naturally
+                        // (up to rem_s <= 1.6s), then trigger seared-airway suffocation and immediately
+                        // re-lock STOP_PED_SPEAKING(true) on the same tick so CTaskOnFire cannot sneak a
+                        // new 0xB97176F0 scream in 50ms later and overwrite/chop it.
+                        const uint32_t cur_burn_ctx = (t.burn_slumped && !t.burn_suffocate)
+                            ? g_inv.call<uint32_t>(vise::natives::AUDIO::_GET_PLAYING_SPEECH_CONTEXT, h)
+                            : 0u;
+                        const bool burn_scream_playing = (cur_burn_ctx == 0xB97176F0u);
+                        if (g_cfg.suffering_overhaul && !g_cfg.pain_audition && !t.burn_suffocate &&
+                            rem_s <= 2.7 && (!burn_scream_playing || rem_s <= 1.6)) {
                             t.burn_suffocate = true;
                             g_inv.invoke_void(vise::natives::AUDIO::STOP_PED_SPEAKING, h, false);
-                            g_inv.invoke_void(vise::natives::AUDIO::STOP_CURRENT_PLAYING_SPEECH, h, int32_t(0));
-                            g_inv.invoke_void(vise::natives::AUDIO::STOP_CURRENT_PLAYING_AMBIENT_SPEECH, h, int32_t(0));
                             static constexpr uint32_t kBurnSuffocate[] = { 0x663765A1u, 0x3C21D384u, 0xDD462A9Du };
                             const int start_k = (g_rng.next() < 0.60f) ? 0 : 1;
                             uint32_t played = 0;
@@ -3739,18 +4368,14 @@ void scan()
                                 const uint32_t sh = kBurnSuffocate[(start_k + k) % 3];
                                 if (play_ambient_speech_hash(h, sh, true, false)) { played = sh; break; }
                             }
-                            t.burn_gag_at = g_time + 0.30;
+                            g_inv.invoke_void(vise::natives::AUDIO::STOP_PED_SPEAKING, h, true);
+                            t.burn_gag_at = g_time;
                             if (g_cfg.log) {
                                 logf(VISE_LOG_INFO, "overkill: [%.2fs] burn suffocation (hash=0x%08X, rem=%.1fs)",
                                      g_time, played, rem_s);
                             }
-                        } else if ((t.burn_slumped && !t.burn_suffocate) ||
-                                   (t.burn_suffocate && t.burn_gag_at > 0.0 && g_time >= t.burn_gag_at)) {
+                        } else if (t.burn_slumped) {
                             g_inv.invoke_void(vise::natives::AUDIO::STOP_PED_SPEAKING, h, true);
-                            if (g_inv.call<uint32_t>(vise::natives::AUDIO::_GET_PLAYING_SPEECH_CONTEXT, h) == 0xB97176F0u) {
-                                g_inv.invoke_void(vise::natives::AUDIO::STOP_CURRENT_PLAYING_SPEECH, h, int32_t(0));
-                                g_inv.invoke_void(vise::natives::AUDIO::STOP_CURRENT_PLAYING_AMBIENT_SPEECH, h, int32_t(0));
-                            }
                         }
                         if (t.burn_style == 1 && !t.burn_slumped && !t.burn_suffocate && !in_veh &&
                             t.burn_flee_retry > 0.0 && g_time >= t.burn_flee_retry) {
@@ -3960,13 +4585,13 @@ void scan()
                     // Pace non-dismembered downed HP over down_dur against GTA VI's ~4 HP/s drain, then
                     // release at down_dur so GTA VI's natural unconscious transition (honor-safe) finishes on its own.
                     if (age < down_dur) {
-                        if (t.down_last_hp > 0 && now <= t.down_last_hp - 5) {
+                        if (t.down_last_hp > 0 && (now <= t.down_last_hp - 3 || drop >= 3)) {
                             const double rem = (std::max)(1.0 - age / down_dur, 0.05);
                             t.down_from = (std::min)(t.down_from, (std::max)(int32_t(2), int32_t(now / rem)));
                             t.down_last_hp = now;
                         } else if (drop <= 1) {
                             const int32_t target_hp = (std::max)(int32_t(2), int32_t(t.down_from * (1.0 - age / down_dur)));
-                            if (now < target_hp) {
+                            if (now < target_hp && (t.down_last_hp <= 0 || target_hp <= t.down_last_hp)) {
                                 g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_HEALTH, h, target_hp, vise::NativeHandle{}, false, false);
                                 now = target_hp;
                                 t.health = target_hp;
@@ -4059,23 +4684,55 @@ void scan()
         if ((t.cut & game::burst_mask) == game::burst_mask) continue;
         if (t.max_health <= 0) t.max_health = (std::max)(now, 1);
 
-        // A corpse loses no health, so a hit on it shows via either our bullet-impact bone match
-        // (unified with living peds) or vehicle/ped damage flags.
+        // A corpse loses no health, so a hit on it shows via either our bullet-impact bone match,
+        // our player-vehicle contact check (since the engine stops firing vehicle damage flags on dead peds),
+        // or engine ped/vehicle damage flags.
         bool corpse = false;
+        bool corpse_veh_crush = false;
+        bool corpse_world_slam = false;
         const bool corpse_impact = (i == corpse_hit_slot && corpse_hit_part != nullptr);
         if (corpse_impact) {
-            corpse = true;
-        } else if (drop <= 0) {
-            if (now > 0 || t.dead_at <= 0 || g_time - t.dead_at < .5) continue;
-            if (!t.corpse_ready) { // forget what killed them: only later hits count
-                g_inv.invoke_void(vise::natives::ENTITY::CLEAR_ENTITY_LAST_DAMAGE_ENTITY, h);
-                t.corpse_ready = true;
-                continue;
+            corpse = (now <= 0);
+            if (corpse_melee_hit && !corpse) {
+                t.last_melee_at = g_time;
+                if (drop <= 0) drop = (std::max)(int32_t(30), int32_t(t.max_health * 0.30f));
             }
-            if (!g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_PED, h) &&
-                !g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE, h))
-                continue;
-            corpse = true;
+        } else if (drop <= 0) {
+            if (now > 0) continue;
+            // Fast-flying dead ragdolls slamming into a wall/pole/pavement (e.g. 0.3 s after a 50 mph
+            // car hit or explosion launch) bypass the 0.5 s corpse_ready gate so wall slams never miss.
+            if (g_cfg.world_impact_damage &&
+                vehicle_impacts::event_for(i) == vehicle_impacts::Event::World &&
+                vehicle_impacts::impact_for(i) >= 8.0f) {
+                corpse_world_slam = true;
+                corpse = true;
+            } else {
+                if (t.dead_at <= 0 || g_time - t.dead_at < .5) continue;
+                if (!t.corpse_ready) { // forget what killed them: only later hits count
+                    g_inv.invoke_void(vise::natives::ENTITY::CLEAR_ENTITY_LAST_DAMAGE_ENTITY, h);
+                    t.corpse_ready = true;
+                    continue;
+                }
+                const bool flagged =
+                    g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_PED, h) ||
+                    g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE, h);
+                if (!flagged) {
+                    if (g_cfg.vehicle_crush_dismember && player_veh.valid() &&
+                        player_veh_weight > 0.001f && player_veh_mph >= 3.0f &&
+                        g_time - t.last_corpse_veh_at >= 1.10 &&
+                        g_time - t.last_veh_cut_at >= 0.75) {
+                        const auto cat = g_inv.call<vise::Vec3>(vise::natives::ENTITY::GET_ENTITY_COORDS, h, true);
+                        const float cdx = cat.x - player_pos.x, cdy = cat.y - player_pos.y, cdz = cat.z - player_pos.z;
+                        if (cdx * cdx + cdy * cdy + cdz * cdz <= 7.0f * 7.0f &&
+                            g_inv.call<bool>(vise::natives::ENTITY::IS_ENTITY_TOUCHING_ENTITY, h, player_veh)) {
+                            corpse_veh_crush = true;
+                            t.last_corpse_veh_at = g_time;
+                        }
+                    }
+                    if (!corpse_veh_crush) continue;
+                }
+                corpse = true;
+            }
         }
         const auto at = g_inv.call<vise::Vec3>(vise::natives::ENTITY::GET_ENTITY_COORDS, h, true);
         const float pdx = at.x - player_pos.x, pdy = at.y - player_pos.y, pdz = at.z - player_pos.z;
@@ -4105,13 +4762,15 @@ void scan()
             fire_api.is_explosion_in_sphere(vise::game::ExplosionTag::MolotovVolatile, at, g_cfg.explosion_radius);
         const bool blast = !molotov_blast &&
             fire_api.is_explosion_in_sphere(vise::game::ExplosionTag::DontCare, at, g_cfg.explosion_radius);
-        const bool by_ped = corpse_impact ? true : g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_PED, h);
-        const bool by_object = corpse_impact ? false : g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_OBJECT, h);
-        const auto veh_contact = corpse_impact ? vehicle_impacts::Event::None : vehicle_impacts::event_for(i);
+        const bool by_ped = corpse_impact ? true : (corpse_veh_crush || corpse_world_slam) ? false : g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_PED, h);
+        const bool by_object = (corpse_impact || corpse_veh_crush || corpse_world_slam) ? false : g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_OBJECT, h);
+        const auto veh_contact = (corpse_impact || corpse_veh_crush) ? vehicle_impacts::Event::None : vehicle_impacts::event_for(i);
+        const float world_impact_ms = (veh_contact == vehicle_impacts::Event::World) ? vehicle_impacts::impact_for(i) : 0.f;
         const bool has_veh_contact = (veh_contact != vehicle_impacts::Event::None);
         // The engine drains HP via physics crush under tires without re-firing HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE
         // on every frame; credit continuing crush ticks while pinned under the player's car.
-        const bool by_vehicle = corpse_impact ? false
+        const bool by_vehicle = (corpse_impact || corpse_world_slam) ? false
+            : corpse_veh_crush ? true
             : (g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE, h) ||
                (under_player_car && !by_ped && !blast));
         Source src{};
@@ -4121,8 +4780,21 @@ void scan()
             src.weapon = weapon_index(corpse_hit_weapon);
             src.dist = corpse_hit_dist;
             src.by_player = true;
+            if (corpse_melee_hit) src.is_melee = true;
+        } else if (corpse_veh_crush) {
+            src.type = TVehicle;
+            src.by_player = true;
+            src.by = player_veh;
+            src.veh_mph = player_veh_mph;
+            src.veh_crush_weight = player_veh_weight;
+            src.dist = std::sqrt(pdx * pdx + pdy * pdy + pdz * pdz);
+        } else if (corpse_world_slam) {
+            src.type = TOther;
+            src.weapon = -1;
+            src.is_melee = false;
+            src.by_player = false;
         } else {
-            src = hit_source(h, player, at, blast, by_vehicle, (now <= 0 || mortal_blow) && !corpse);
+            src = hit_source(i, h, player, at, blast, by_vehicle, (now <= 0 || mortal_blow) && !corpse);
         }
         if (has_veh_contact) vehicle_impacts::consume(i);
         // A Delta-V world/fall impact (not a blast or recent shot) must never inherit a held gun or blade.
@@ -4134,8 +4806,14 @@ void scan()
             src.is_melee = false;
         }
         g_inv.invoke_void(vise::natives::ENTITY::CLEAR_ENTITY_LAST_DAMAGE_ENTITY, h);
-        if (corpse) drop = int32_t(corpse_share(src) * float(t.max_health) + .5f);
-        else if (src.hash && !src.is_melee && (by_ped || by_vehicle)) {
+        if (corpse_veh_crush) {
+            const float cshare = src.veh_mph < 18.f ? 0.32f
+                               : src.veh_mph < 35.f ? 0.38f
+                               : std::clamp(0.45f + (src.veh_mph - 35.f) * 0.006f, 0.45f, 0.90f);
+            drop = int32_t(cshare * float(t.max_health) + .5f);
+        } else if (corpse) {
+            drop = int32_t(corpse_share(src) * float(t.max_health) + .5f);
+        } else if (src.hash && !src.is_melee && (by_ped || by_vehicle)) {
             const float sample = std::clamp(float(drop) / float(t.max_health), 0.05f, 1.0f);
             auto it = g_share.find(src.hash);
             g_share[src.hash] = (it == g_share.end()) ? sample : (0.80f * it->second + 0.20f * sample);
@@ -4343,22 +5021,17 @@ void scan()
         }
         const bool direct_blast = false; // replaced by 4-shell radial blast engine below
         (void)direct_blast;
-        // Anatomically sensible non-vital extremity HP reduction (bullet firearms only, zero engine damage-scale hacks).
-        // - Standing peds: keep 85% (hands/feet/forearms/calves) or 90% (upper arms/thighs) so 3-4 foot shots
-        //   drop them cleanly into GTA VI's <=49 HP yellow incapacitated state; cushion the single knockdown shot
-        //   at 42 HP so big shotgun foot blasts writhe consciously instead of passing out at 10 HP.
-        // - Already-downed peds: if a non-vital hand/foot hit leaves now > 10 (never refunding across <=10 HP KO),
-        //   soften it to 20% chip; vital/torso/head hits stay 100% consistent stock GTA VI lethality.
         const bool was_down_before_hit = (!corpse && pre_hp <= 49);
+        // (Center-mass & upper-arm bullet realism floor is now applied natively inside mortal_hook::on_hit
+        // so lethal hits always produce native red kill hitmarkers, negative honor, and kill audio.)
+        // Anatomically sensible non-vital extremity HP softening: strictly hands & feet
+        // (never padding upper arms, thighs, forearms, calves, or torso).
         if (g_cfg.non_vital_limb_dmg && !mortal_blow && !corpse && now > 0 && drop > 0 &&
             is_bullet_gun && !blast && !by_vehicle &&
-            (tp == PartHand || tp == PartFoot || tp == PartForearm || tp == PartCalf ||
-             tp == PartUpperArm || tp == PartThigh)) {
-            const bool is_hand_foot = (tp == PartHand || tp == PartFoot);
-            const bool is_mid_limb = (tp == PartForearm || tp == PartCalf);
+            (tp == PartHand || tp == PartFoot)) {
             if (was_down_before_hit) {
-                if (is_hand_foot && now > 10) {
-                    const int32_t scaled_drop = (std::max)(int32_t(1), static_cast<int32_t>(std::lround(float(drop) * 0.20f)));
+                if (now > 10) {
+                    const int32_t scaled_drop = (std::max)(int32_t(1), static_cast<int32_t>(std::lround(float(drop) * 0.45f)));
                     const int32_t ceiling = (std::min)(int32_t(48), (std::max)(int32_t(11), pre_hp - 1));
                     const int32_t restored = (std::min)(ceiling, now + (drop - scaled_drop));
                     if (restored > now) {
@@ -4369,12 +5042,11 @@ void scan()
                 }
             } else {
                 const bool now_down = (now <= 49) || g_inv.call<bool>(IS_PED_DYING, h);
-                const float keep_frac = (is_hand_foot || is_mid_limb) ? 0.85f : 0.90f;
-                const int32_t scaled_drop = (std::max)(int32_t(1), static_cast<int32_t>(std::lround(float(drop) * keep_frac)));
+                const int32_t scaled_drop = (std::max)(int32_t(1), static_cast<int32_t>(std::lround(float(drop) * 0.80f)));
                 const int32_t max_allowed = now_down ? int32_t(48) : t.max_health;
                 const int32_t ceiling = (std::min)(max_allowed, (std::max)(int32_t(1), pre_hp - 1));
                 int32_t restored = (std::min)(ceiling, now + (drop - scaled_drop));
-                if (now_down && (is_hand_foot || is_mid_limb) && restored < 42) {
+                if (now_down && restored < 42) {
                     restored = (std::min)(ceiling, int32_t(42));
                 }
                 if (restored > now) {
@@ -4531,6 +5203,14 @@ void scan()
                     limbs |= 1ull << order[1].dist_seg;
                     ++severed_cnt;
                 }
+                if (!limbs && g_cfg.mangled_limbs && g_rng.next() < std::clamp(0.35f * eg, 0.f, 0.80f)) {
+                    const uint64_t pbit = partial_bit_for(order[0].mid_seg);
+                    if (pbit && !(t.mangled & pbit) && !(t.cut & (1ull << order[0].mid_seg))) {
+                        limbs |= pbit;
+                        std::snprintf(blast_what, sizeof blast_what, "blast compound fracture (%.1fm, %s)", blast_dist, shell_name);
+                        what = blast_what;
+                    }
+                }
             } else if (eg >= 1.8f && blast_dist <= 7.0f && hit >= (0.25f / eg)) {
                 // Shell 4 — Outer fringe (Extreme preset only): rare distal shrapnel sever.
                 shell_name = "outer-extreme";
@@ -4542,51 +5222,144 @@ void scan()
             if (limbs == game::burst_mask) {
                 std::snprintf(blast_what, sizeof blast_what, "whole body (blast %.1fm, %s)", blast_dist, shell_name);
                 what = blast_what;
-            } else if (limbs) {
+            } else if (limbs && !blast_what[0]) {
                 std::snprintf(blast_what, sizeof blast_what, "%d blast-facing limb(s) (%.1fm, %s)", severed_cnt, blast_dist, shell_name);
                 what = blast_what;
             }
-        } else if (g_cfg.vehicle_crush_dismember && src.type == TVehicle && tune.cut) {
+        } else if (g_cfg.vehicle_crush_dismember && src.type == TVehicle && tune.cut &&
+                   !(veh_contact == vehicle_impacts::Event::World && world_impact_ms >= 8.0f &&
+                     !corpse_veh_crush && !near_player_car)) {
             // Speed-aware permutative vehicle trauma (checked BEFORE generic part->limb so ALL car
             // hits — pelvis, torso, thigh, calf, shoulder — feed into the speed & wheel-crush model).
-            // Accumulate crush HP over a 4.5 s window so stationary and slow-rolling wheel crushes work
-            // without letting 20-34 mph bumper taps pop limbs off.
-            if (g_time - t.last_veh_at > 4.5) t.veh_dmg = 0.f;
+            // Accumulate crush HP over a rolling window (4.5 s living, 12.0 s corpse so reversing over a body stacks).
+            const double crush_window = corpse ? 12.0 : 4.5;
+            if (g_time - t.last_veh_at > crush_window) {
+                t.veh_dmg = 0.f;
+                t.veh_hits = 0;
+            }
             t.veh_dmg += hit;
+            if (t.veh_hits < 250) ++t.veh_hits;
             t.last_veh_at = g_time;
             const float veh_hit = (std::max)(hit, t.veh_dmg);
             const float mph = src.veh_mph;
+            const bool veh_cut_ready = (g_time - t.last_veh_cut_at >= 0.75);
             const auto pick_depth = [&](float energy, int dist_pt, int mid_pt, int prox_pt) {
                 const float d = g_rng.next();
                 const float p_prox = 0.08f + 0.62f * energy;
                 const float p_mid  = 0.32f + 0.18f * energy;
                 return d < p_prox ? prox_pt : d < (p_prox + p_mid) ? mid_pt : dist_pt;
             };
-            if (mph < 35.f) {
-                // Slow / stationary wheel crush scaled by vehicle weight class:
-                // sports/sedans (1.0x) need 62% cumulative HP under <18 mph; SUVs/vans (1.35x) ~46%;
-                // semis/heavy trucks (2.0x) ~31%; motorcycles/cycles (0.0x) never wheel-crush.
-                // 18-34 mph bumper taps stay guarded at 78% HP.
-                const float crush_need = (mph < 18.f ? 0.62f : 0.78f);
-                const float eff_crush = g_cfg.car_crush_gore * src.veh_crush_weight;
-                if (eff_crush > 0.001f && veh_hit >= (crush_need / eff_crush)) {
-                    t.veh_dmg = 0.f;
-                    const float depth_e = std::clamp(0.22f * eff_crush, 0.08f, 0.85f);
-                    const float f = g_rng.next();
-                    const int chosen = f < 0.375f ? pick_depth(depth_e, game::LFoot, game::LCalf, game::LThigh)
-                                     : f < 0.750f ? pick_depth(depth_e, game::RFoot, game::RCalf, game::RThigh)
-                                     : f < 0.875f ? pick_depth(depth_e * 0.7f, game::LHand, game::LForearm, game::LUpperArm)
-                                                  : pick_depth(depth_e * 0.7f, game::RHand, game::RForearm, game::RUpperArm);
-                    limbs = 1ull << chosen;
-                    what = "wheel crush";
+            const auto pick_fresh_mangle = [&]() -> uint64_t {
+                const int leg_arm[8] = {
+                    game::LCalf, game::RCalf, game::LThigh, game::RThigh,
+                    game::LForearm, game::RForearm, game::LUpperArm, game::RUpperArm
+                };
+                // Bias 75% legs / 25% arms first, then scan for any un-mangled, uncut candidate.
+                const float f = g_rng.next();
+                const int preferred = f < 0.375f ? (g_rng.next() < 0.45f ? game::LThigh : game::LCalf)
+                                    : f < 0.750f ? (g_rng.next() < 0.45f ? game::RThigh : game::RCalf)
+                                    : f < 0.875f ? (g_rng.next() < 0.45f ? game::LUpperArm : game::LForearm)
+                                                 : (g_rng.next() < 0.45f ? game::RUpperArm : game::RForearm);
+                const uint64_t pref_bit = partial_bit_for(preferred);
+                if (pref_bit && !(t.mangled & pref_bit) && !(t.cut & (1ull << preferred)) &&
+                    !(partial_mask_blocked_by(t.cut) & pref_bit))
+                    return pref_bit;
+                for (int cand : leg_arm) {
+                    const uint64_t pb = partial_bit_for(cand);
+                    if (pb && !(t.mangled & pb) && !(t.cut & (1ull << cand)) &&
+                        !(partial_mask_blocked_by(t.cut) & pb))
+                        return pb;
                 }
-            } else if (g_cfg.car_impact_gore > 0.001f && mph < 65.f) {
-                // Medium speed (35-65 mph): 0.75x baked into 1.0 baseline.
-                const float ig = g_cfg.car_impact_gore * 0.75f;
-                if (veh_hit >= (0.45f / ig)) {
+                return 0;
+            };
+            if (mph < 35.f) {
+                const float eff_crush = g_cfg.car_crush_gore * src.veh_crush_weight;
+                if (corpse) {
+                    // Corpse wheel crush (<35 mph): sedans mangle on pass 1, sever on pass 2; heavy trucks crush faster.
+                    const float crush_need = (mph < 18.f ? 0.55f : 0.65f);
+                    if (veh_cut_ready && eff_crush > 0.001f && veh_hit >= (crush_need / eff_crush)) {
+                        t.veh_dmg = 0.f;
+                        const int prev_mangled = sever_limb_for_partial(t.mangled, t.cut);
+                        if (prev_mangled >= 0) {
+                            limbs = 1ull << prev_mangled;
+                        } else {
+                            const float depth_e = std::clamp(0.24f * eff_crush, 0.08f, 0.85f);
+                            const float f = g_rng.next();
+                            const int chosen = f < 0.375f ? pick_depth(depth_e, game::LFoot, game::LCalf, game::LThigh)
+                                             : f < 0.750f ? pick_depth(depth_e, game::RFoot, game::RCalf, game::RThigh)
+                                             : f < 0.875f ? pick_depth(depth_e * 0.7f, game::LHand, game::LForearm, game::LUpperArm)
+                                                          : pick_depth(depth_e * 0.7f, game::RHand, game::RForearm, game::RUpperArm);
+                            limbs = 1ull << chosen;
+                        }
+                        what = "wheel crush";
+                    } else if (veh_cut_ready && g_cfg.mangled_limbs && eff_crush > 0.001f &&
+                               veh_hit >= (0.45f * crush_need / eff_crush)) {
+                        const uint64_t pbit = pick_fresh_mangle();
+                        if (pbit) {
+                            limbs = pbit;
+                            what = "wheel crush (compound fracture)";
+                        }
+                    }
+                } else if (mph < 18.f) {
+                    // Living slow wheel crush (<18 mph): require the ped to actually be down/pinned under the
+                    // wheels (2+ crush ticks, already downed/ragdolled, or a heavy truck/semi), so a single
+                    // low-speed bumper bump knocks them over without blowing limbs off.
+                    const bool pinned = was_down_before_hit || t.veh_hits >= 2 || eff_crush >= 1.75f;
+                    const float crush_need = 0.60f;
+                    if (pinned && veh_cut_ready && eff_crush > 0.001f && veh_hit >= (crush_need / eff_crush)) {
+                        const int prev_mangled = sever_limb_for_partial(t.mangled, t.cut);
+                        uint64_t first_mangle = 0;
+                        if (g_cfg.mangled_limbs && eff_crush < 1.75f && prev_mangled < 0) {
+                            first_mangle = pick_fresh_mangle();
+                        }
+                        if (first_mangle) {
+                            t.veh_dmg = 0.25f;
+                            limbs = first_mangle;
+                            what = "wheel crush (compound fracture)";
+                        } else {
+                            t.veh_dmg = 0.f;
+                            if (prev_mangled >= 0) {
+                                limbs = 1ull << prev_mangled;
+                            } else {
+                                const float depth_e = std::clamp(0.24f * eff_crush, 0.08f, 0.85f);
+                                const float f = g_rng.next();
+                                const int chosen = f < 0.375f ? pick_depth(depth_e, game::LFoot, game::LCalf, game::LThigh)
+                                                 : f < 0.750f ? pick_depth(depth_e, game::RFoot, game::RCalf, game::RThigh)
+                                                 : f < 0.875f ? pick_depth(depth_e * 0.7f, game::LHand, game::LForearm, game::LUpperArm)
+                                                              : pick_depth(depth_e * 0.7f, game::RHand, game::RForearm, game::RUpperArm);
+                                limbs = 1ull << chosen;
+                            }
+                            what = "wheel crush";
+                        }
+                    } else if (pinned && veh_cut_ready && g_cfg.mangled_limbs && eff_crush > 0.001f &&
+                               t.veh_hits >= 2 && veh_hit >= (0.50f * crush_need / eff_crush)) {
+                        const uint64_t pbit = pick_fresh_mangle();
+                        if (pbit) {
+                            limbs = pbit;
+                            what = "wheel crush (compound fracture)";
+                        }
+                    }
+                } else if (mph >= 26.f && veh_cut_ready && g_cfg.mangled_limbs && eff_crush > 0.001f) {
+                    // 18-34 mph living bumper hits never sever limbs at grounded tuning; only hard 26-34 mph
+                    // impacts can occasionally cause a compound fracture.
+                    if (veh_hit >= (0.75f / eff_crush) && g_rng.next() < std::clamp(0.35f * g_cfg.car_impact_gore, 0.f, 0.85f)) {
+                        t.veh_dmg = 0.f;
+                        const uint64_t pbit = pick_fresh_mangle();
+                        if (pbit) {
+                            limbs = pbit;
+                            what = "low-speed compound fracture";
+                        }
+                    }
+                }
+            } else if (veh_cut_ready && g_cfg.car_impact_gore > 0.001f && mph < 65.f) {
+                // Medium speed (35-65 mph): cooldown-gated so one collision never double-triggers;
+                // sever chance scales smoothly from 25% at 35 mph to 60% at 65 mph, with mangle fallback.
+                const float ig = g_cfg.car_impact_gore * 0.80f;
+                if (veh_hit >= (0.50f / ig)) {
                     t.veh_dmg = 0.f;
-                    if (g_rng.next() < std::clamp(0.45f * ig, 0.f, 1.f)) {
-                        const float e = std::clamp(((mph - 35.f) / 30.f) * 0.35f * ig, 0.f, 0.85f);
+                    const float speed_t = std::clamp((mph - 35.f) / 30.f, 0.f, 1.f);
+                    if (g_rng.next() < std::clamp((0.25f + 0.35f * speed_t) * ig, 0.f, 0.95f)) {
+                        const float e = std::clamp(speed_t * 0.38f * ig, 0.f, 0.85f);
                         const float f = g_rng.next();
                         const int chosen = f < 0.35f ? pick_depth(e, game::LFoot, game::LCalf, game::LThigh)
                                          : f < 0.70f ? pick_depth(e, game::RFoot, game::RCalf, game::RThigh)
@@ -4594,9 +5367,15 @@ void scan()
                                                      : pick_depth(e, game::RHand, game::RForearm, game::RUpperArm);
                         limbs = 1ull << chosen;
                         what = "medium-speed vehicle trauma";
+                    } else if (g_cfg.mangled_limbs && g_rng.next() < std::clamp(0.55f * ig, 0.f, 0.90f)) {
+                        const uint64_t pbit = pick_fresh_mangle();
+                        if (pbit) {
+                            limbs = pbit;
+                            what = "medium-speed compound fracture";
+                        }
                     }
                 }
-            } else if (g_cfg.car_impact_gore > 0.001f && mph < 110.f) {
+            } else if (veh_cut_ready && g_cfg.car_impact_gore > 0.001f && mph < 110.f) {
                 // High speed (65-110 mph): 0.75x baked into 1.0 baseline.
                 const float ig = g_cfg.car_impact_gore * 0.75f;
                 if (veh_hit >= (0.35f / ig)) {
@@ -4619,9 +5398,17 @@ void scan()
                                                      : pick_depth(depth_e, game::RHand, game::RForearm, game::RUpperArm);
                         limbs = 1ull << chosen;
                     }
-                    what = "high-speed vehicle trauma";
+                    if (g_cfg.mangled_limbs && g_rng.next() < std::clamp(0.35f * ig, 0.f, 0.80f)) {
+                        const int cand[4] = {game::LCalf, game::RCalf, game::LForearm, game::RForearm};
+                        const int pick = cand[int(g_rng.next() * 4.f) & 3];
+                        const uint64_t pbit = partial_bit_for(pick);
+                        if (pbit && !(limbs & (1ull << pick)) && !(t.mangled & pbit) && !(t.cut & (1ull << pick))) {
+                            limbs |= pbit;
+                        }
+                    }
+                    what = (limbs & ~kPartialMask) ? "high-speed vehicle trauma" : "high-speed compound fracture";
                 }
-            } else if (g_cfg.car_impact_gore > 0.001f) {
+            } else if (veh_cut_ready && g_cfg.car_impact_gore > 0.001f) {
                 // Extreme highway speed (110-150+ mph): 0.75x baked into 1.0 baseline.
                 const float ig = g_cfg.car_impact_gore * 0.75f;
                 if (veh_hit >= (0.30f / ig)) {
@@ -4638,6 +5425,56 @@ void scan()
                     if (g_rng.next() < head_p) limbs |= 1ull << game::Head;
                     if (!limbs) limbs = (1ull << game::LThigh) | (1ull << game::RThigh);
                     what = "extreme-speed vehicle trauma";
+                }
+            }
+        } else if (veh_contact == vehicle_impacts::Event::World && g_cfg.world_impact_damage &&
+                   world_impact_ms >= 8.0f && g_time - t.last_veh_cut_at >= 0.25) {
+            // Enhanced flying ragdoll wall / pole / pavement impact trauma for both living and dead
+            // flying ragdolls (2-sample sustained flight guarded in vehicle_impacts.hpp so low-speed
+            // bridge shoves never trigger).
+            const float imp_mph = world_impact_ms * 2.23694f;
+            const float ig = g_cfg.car_impact_gore;
+            apply_trauma_pack(h, TraumaKind::Vehicle, std::clamp((imp_mph - 18.f) / 30.f, 0.35f, 1.0f), 1.0f);
+            wounds::apply_hit(i, pool.capacity, h, nullptr, (std::max)(drop, int32_t(t.max_health / 2)),
+                              t.max_health, now, false, true, corpse ? "ragdoll-corpse" : "ragdoll-impact");
+            if (g_cfg.blood_pools && effective_blood() > 0.01f && g_time - t.last_splat_at >= 0.40) {
+                t.last_splat_at = g_time;
+                const vise::Vec3 fl = floor_at_ped(h, at);
+                add_blood_pool_safe(fl);
+            }
+            if (ig > 0.001f) {
+                const int leg_arm[8] = {
+                    game::LCalf, game::RCalf, game::LThigh, game::RThigh,
+                    game::LForearm, game::RForearm, game::LUpperArm, game::RUpperArm
+                };
+                const auto pick_impact_mangle = [&]() -> uint64_t {
+                    const int start = int(g_rng.next() * 8.f) & 7;
+                    for (int k = 0; k < 8; ++k) {
+                        const int cand = leg_arm[(start + k) & 7];
+                        const uint64_t pb = partial_bit_for(cand);
+                        if (pb && !(t.mangled & pb) && !(t.cut & (1ull << cand)) &&
+                            !(partial_mask_blocked_by(t.cut) & pb))
+                            return pb;
+                    }
+                    return 0;
+                };
+                if (imp_mph >= 42.f && g_rng.next() < std::clamp((0.25f + (imp_mph - 42.f) * 0.01f) * ig, 0.f, 0.65f)) {
+                    const int chosen = leg_arm[int(g_rng.next() * 8.f) & 7];
+                    limbs = 1ull << chosen;
+                    std::snprintf(blast_what, sizeof blast_what, "ragdoll wall/pole impact (%.0f mph)", imp_mph);
+                    what = blast_what;
+                } else if (g_cfg.mangled_limbs) {
+                    const float mp = imp_mph >= 36.f
+                        ? std::clamp(0.70f * ig, 0.f, 0.92f)
+                        : std::clamp((0.35f + (imp_mph - 22.f) * 0.015f) * ig, 0.f, 0.85f);
+                    if (g_rng.next() < mp) {
+                        const uint64_t pb = pick_impact_mangle();
+                        if (pb) {
+                            limbs = pb;
+                            std::snprintf(blast_what, sizeof blast_what, "ragdoll impact fracture (%.0f mph)", imp_mph);
+                            what = blast_what;
+                        }
+                    }
                 }
             }
         } else if (!melee_blocked && !is_molotov && tune.cut && part && part->limb >= 0) {
@@ -4670,9 +5507,9 @@ void scan()
                 const float w_mult = std::clamp(weapon_dmg / ref_dmg, 0.85f, 1.15f);
                 // Strict 1 tick = 1 hit (never estimate multiple bullets from HP drop, since GTA VI
                 // deals 101 HP on a single first rifle hit to unalerted peds).
-                // On motionless corpses, 0.58x tempers 100%-on-target full-auto bursts without making them spongy.
+                // On motionless corpses, 0.72x tempers 100%-on-target full-auto bursts without making arms spongy.
                 const bool heavy_one_shot = (cls == PcBuck || cls == PcSawn || cls == PcLongBuck || cls == PcFifty);
-                const float corpse_scale = (corpse_impact && !heavy_one_shot) ? 0.58f : 1.0f;
+                const float corpse_scale = (corpse_impact && !heavy_one_shot) ? 0.72f : 1.0f;
                 const float round_val = w_mult * strength * corpse_scale;
                 const int chain = limb_chain(lidx);
                 if (chain >= 0 && t.chain_hits[chain] < 250) ++t.chain_hits[chain];
@@ -4713,9 +5550,9 @@ void scan()
                 gun_hits = chain >= 0 ? int(t.chain_hits[chain]) : 1;
                 if (cat_gore <= 1.25f) {
                     if (corpse_impact && !heavy_one_shot) {
-                        gun_min_hits = (tp == PartHead) ? 7
-                                     : (tp == PartUpperArm || tp == PartThigh) ? 5
-                                     : (tp == PartForearm || tp == PartCalf) ? 4 : 3;
+                        gun_min_hits = (tp == PartHead) ? 5
+                                     : (tp == PartUpperArm || tp == PartThigh) ? 4
+                                     : (tp == PartForearm || tp == PartCalf) ? 3 : 3;
                     } else {
                         gun_min_hits = class_min_hits(cls, tp);
                     }
@@ -4780,6 +5617,33 @@ void scan()
                         gun_held_min = true;
                     }
                 }
+                // Intermediate gunfire compound fracture: when sustained rifle/magnum/sniper fire reaches
+                // >=42% of the sever threshold (or is held by min_hits), mangle the bone first; the next 1-2
+                // rounds cleanly escalate to a full sever. (9mm has need=kNever for arms/legs, so untouched.)
+                if (!limbs && g_cfg.mangled_limbs && tune.need[tp] < kNever && cat_gore > 0.001f &&
+                    (gun_held_min || gun_accum >= 0.42f * gun_target)) {
+                    const uint64_t pbit = partial_bit_for(lidx);
+                    if (pbit && !(t.mangled & pbit) && !(t.cut & (1ull << lidx))) {
+                        limbs = pbit;
+                        what = "compound fracture (mangled limb)";
+                    }
+                }
+            } else if (corpse_impact && corpse_melee_hit && src.type == TBlade && g_cfg.blade_dismember &&
+                       part->limb == game::Head &&
+                       (src.weapon >= 0 && kWeapons[src.weapon].cls == PcHeavyBlade)) {
+                // Deliberate Machete/Cleaver decapitation on a downed ped or corpse.
+                limbs = 1ull << game::Head;
+                what = "head (ground decapitation)";
+            } else if (corpse_impact && corpse_melee_hit && src.type == TBlunt && g_cfg.mangled_limbs &&
+                       partial_bit_for(part->limb) != 0) {
+                ++t.melee_hits;
+                if (t.melee_hits >= 2) {
+                    const uint64_t pb = partial_bit_for(part->limb);
+                    if (pb && !(t.mangled & pb) && !(t.cut & (1ull << part->limb))) {
+                        limbs = pb;
+                        what = "blunt crush (compound fracture)";
+                    }
+                }
             } else if (tune.need[tp] < kNever && hit >= bar(tp)) {
                 limbs = 1ull << part->limb;
                 what = part->name;
@@ -4789,7 +5653,7 @@ void scan()
         if (rolled_off) limbs = 0;
         const bool whole = limbs == game::burst_mask;
         const uint64_t wanted = limbs;
-        limbs &= ~t.cut; // what is already gone cannot come off again
+        limbs &= ~(t.cut | t.mangled | t.blocked | partial_mask_blocked_by(t.cut)); // already severed, mangled, or outfit-blocked parts skipped
         char by[112];
         if (src.weapon >= 0) {
             if (corpse_impact) std::snprintf(by, sizeof by, "%s (%s, %.0f m, %s %.2fm)", kWeapons[src.weapon].name, kTypeNames[src.type], src.dist, corpse_hit_src, corpse_hit_bone_err);
@@ -4798,9 +5662,133 @@ void scan()
             if (corpse_impact) std::snprintf(by, sizeof by, "%s (%.0f m, %s %.2fm)", kTypeNames[src.type], src.dist, corpse_hit_src, corpse_hit_bone_err);
             else std::snprintf(by, sizeof by, "%s (%.0f m%s)", kTypeNames[src.type], src.dist, corpse ? ", corpse" : "");
         }
+        auto apply_bullet_wounds = [&](bool full_sever_coming) {
+            if (!is_bullet_gun || is_molotov) return;
+            const PClass bcls = src.weapon >= 0 ? kWeapons[src.weapon].cls : kTypeClass[src.type];
+            float wmult = 1.15f;
+            switch (bcls) {
+            case PcSmall:        wmult = 0.95f; break;
+            case PcPistol:       wmult = 1.10f; break;
+            case PcIntermediate: wmult = 1.30f; break;
+            case PcFull:
+            case PcMagnum:       wmult = 1.45f; break;
+            case PcBuck:
+            case PcSawn:
+            case PcLongBuck:
+            case PcSniper:
+            case PcFifty:        wmult = 1.55f; break;
+            default:             wmult = 1.20f; break;
+            }
+            wounds::apply_hit(i, pool.capacity, h, part, (std::max)(drop, int32_t(1)), t.max_health, now,
+                              false, false, corpse ? "corpse-gunshot" : "gunshot",
+                              true, src.type == TShotgun, wmult);
+            const float bi = effective_blood();
+            if (bi > 0.01f && g_time - t.last_wound_vfx_at >= 0.10) {
+                t.last_wound_vfx_at = g_time;
+                if (!g_packs.gunshot.empty()) {
+                    apply_trauma_pack(h, TraumaKind::Gunshot, 0.0f, std::clamp(wmult, 0.9f, 1.6f));
+                }
+                const bool heavy_cal = (src.type == TShotgun || src.type == TSniper || src.type == TMg ||
+                                        bcls == PcFull || bcls == PcMagnum || bcls == PcIntermediate);
+                if (heavy_cal || corpse) {
+                    apply_trauma_pack(h, TraumaKind::BloodSoak, 0.0f, std::clamp(0.85f * bi, 0.70f, 1.40f));
+                }
+                if (!full_sever_coming && g_cfg.blood_pools && raw_bone != 0) {
+                    const float base_vfx = (src.type == TShotgun || src.type == TSniper || tp == PartHead) ? 1.05f
+                                         : (bcls == PcIntermediate || bcls == PcFull || bcls == PcMagnum) ? 0.78f
+                                         : 0.58f;
+                    const float vfx_scale = std::clamp(base_vfx * bi * g_cfg.gunshot_blood, 0.25f, 1.40f);
+                    float bdx = 0.f, bdy = 0.f;
+                    if (src.by_player) {
+                        const float vx = at.x - player_pos.x, vy = at.y - player_pos.y;
+                        const float vl = std::sqrt(vx * vx + vy * vy);
+                        if (vl > 0.15f) { bdx = vx / vl; bdy = vy / vl; }
+                    }
+                    // Spread per-shot entry wounds across the outer bone surface instead of stacking at (0,0,0).
+                    const float spread = (!part || part->limb < 0) ? 0.075f : 0.035f;
+                    const vise::Vec3 off{
+                        (g_rng.next() * 2.f - 1.f) * spread,
+                        (g_rng.next() * 2.f - 1.f) * spread,
+                        (g_rng.next() * 2.f - 1.f) * spread
+                    };
+                    trigger_bleeding_wound_vfx(h, raw_bone, bdx, bdy, vfx_scale, off);
+                }
+            }
+        };
+        auto apply_combat_maiming = [&](bool arm_shattered, bool leg_shattered) {
+            if (!g_cfg.combat_maiming || corpse) return;
+            // Hat, glasses, and helmet knockoff on head/neck hits, blasts, or heavy impacts.
+            if (!t.props_knocked &&
+                (tp == PartHead || explosive || src.type == TVehicle ||
+                 veh_contact == vehicle_impacts::Event::World)) {
+                t.props_knocked = true;
+                g_inv.invoke_void(vise::natives::PED::KNOCK_OFF_PED_PROP, h, false, true, true, true);
+                if (g_cfg.log) {
+                    logf(VISE_LOG_INFO, "overkill: [%.2fs] combat maim: knocked off hat/props", g_time);
+                }
+            }
+            if (now <= 0) return;
+            const bool real_hit = is_bullet_gun || src.type == TBlade || explosive ||
+                                  src.type == TVehicle || arm_shattered || leg_shattered ||
+                                  (!src.unarmed && hit >= 0.18f);
+            if (!real_hit) return;
+            const bool in_veh = g_inv.call<bool>(vise::natives::PED::IS_PED_IN_ANY_VEHICLE, h, false);
+            const int l = part ? part->limb : -1;
+            const bool arm_hit = arm_shattered || (l >= game::LHand && l <= game::RUpperArm);
+            const bool leg_hit = leg_shattered || (l >= game::LFoot && l <= game::RThigh);
+            if (arm_hit) {
+                const bool hand_or_forearm = arm_shattered || l == game::LHand || l == game::RHand ||
+                                             l == game::LForearm || l == game::RForearm;
+                const uint8_t inc = hand_or_forearm ? 2 : 1;
+                t.arm_maim = static_cast<uint8_t>((std::min)(3, int(t.arm_maim) + int(inc)));
+                const int32_t acc = (t.arm_maim >= 3) ? 3 : (t.arm_maim == 2) ? 10 : 25;
+                const int32_t rate = (t.arm_maim >= 3) ? 15 : (t.arm_maim == 2) ? 30 : 55;
+                g_inv.invoke_void(vise::natives::PED::SET_PED_ACCURACY, h, acc);
+                g_inv.invoke_void(vise::natives::PED::SET_PED_SHOOT_RATE, h, rate);
+                bool dropped = false;
+                if (!in_veh && g_inv.call<bool>(vise::natives::WEAPON::IS_PED_ARMED, h, int32_t(7))) {
+                    const bool right_side = (l == game::RHand || l == game::RForearm);
+                    const float drop_p = (arm_shattered || t.arm_maim >= 3) ? 1.0f
+                                       : right_side ? 0.75f
+                                       : hand_or_forearm ? 0.50f
+                                       : 0.30f;
+                    if (drop_p >= 0.999f || g_rng.next() < drop_p) {
+                        g_inv.invoke_void(vise::natives::WEAPON::MAKE_PED_DROP_WEAPON, h, true, int32_t(0), false, false);
+                        dropped = true;
+                    }
+                }
+                if (g_cfg.log) {
+                    logf(VISE_LOG_INFO, "overkill: [%.2fs] combat maim: arm hit (%s, lvl=%u, acc=%d, rate=%d%s)",
+                         g_time, part ? part->name : "arm", unsigned(t.arm_maim), acc, rate,
+                         dropped ? ", DROPPED WEAPON" : "");
+                }
+            }
+            if (leg_hit) {
+                if (t.leg_hits < 250) ++t.leg_hits;
+                g_inv.invoke_void(FAKE_SET_PED_LOCO_INJURED, h, true, 1.0f);
+                if (g_time + 45.0 > t.limp_until) t.limp_until = g_time + 45.0;
+                const PClass lcls = is_bullet_gun
+                    ? (src.weapon >= 0 ? kWeapons[src.weapon].cls : kTypeClass[src.type])
+                    : PcNone;
+                const bool heavy_leg = leg_shattered || explosive || src.type == TShotgun ||
+                                       src.type == TSniper || src.type == TMg ||
+                                       lcls == PcIntermediate || lcls == PcFull || lcls == PcMagnum ||
+                                       t.leg_hits >= 2;
+                if (heavy_leg && !in_veh && g_time - t.last_buckle_at >= 2.5 &&
+                    !g_inv.call<bool>(vise::natives::PED::IS_PED_RAGDOLL, h) &&
+                    !g_inv.call<bool>(IS_PED_DYING, h)) {
+                    t.last_buckle_at = g_time;
+                    drop_limp(h, 900);
+                    if (g_cfg.log) {
+                        logf(VISE_LOG_INFO, "overkill: [%.2fs] combat maim: leg buckle & limp (%s, hits=%u)",
+                             g_time, part ? part->name : "leg", unsigned(t.leg_hits));
+                    }
+                }
+            }
+        };
         if (!limbs) {
-            // Non-dismemberment directional gunshot splatter (throttled per ped to protect decal budget).
-            if (!corpse && is_bullet_gun && g_time - t.last_splat_at >= 0.14) {
+            // Non-dismemberment directional gunshot splatter (living + corpse bullet hits, throttled per ped).
+            if ((!corpse || corpse_impact) && is_bullet_gun && g_time - t.last_splat_at >= 0.14) {
                 t.last_splat_at = g_time;
                 const PClass gcls = src.weapon >= 0 ? kWeapons[src.weapon].cls : kTypeClass[src.type];
                 const vise::Vec3 shooter_pos = src.by_player ? player_pos : at;
@@ -4835,16 +5823,23 @@ void scan()
                          rolled_off ? "rolled off" : wanted ? "already gone" : hurt ? "badly hurt" : "left intact");
                 }
             }
+            // Apply per-shot bullet wounds on both living peds and shot corpses.
+            if (is_bullet_gun && !unconscious_ko && (!corpse || corpse_impact)) {
+                apply_bullet_wounds(false);
+            }
+            if (!unconscious_ko && !is_molotov) {
+                apply_combat_maiming(false, false);
+            }
             // Apply verified character trauma decals (road rash, blade lacerations, blast marks) and 7-zone
-            // anatomical wounds on non-dismembering hits (never on unarmed fists, blunt melee, or 10 HP KOs).
-            if (!corpse && drop > 0) {
+            // anatomical wounds on non-dismembering non-bullet hits (also enabled for corpse melee stabs/strikes).
+            if ((!corpse || (corpse_impact && corpse_melee_hit)) && drop > 0 && !is_bullet_gun) {
                 const bool veh_or_crash = (src.type == TVehicle) || has_veh_contact;
                 if (veh_or_crash && hit >= 0.15f)
                     apply_trauma_pack(h, TraumaKind::Vehicle, std::clamp(hit * 1.4f, 0.30f, 1.0f), 1.0f);
-                else if (src.type == TBlade && hit >= 0.12f) {
+                else if (src.type == TBlade && (hit >= 0.12f || corpse_melee_hit)) {
                     apply_trauma_pack(h, TraumaKind::Blade, 0.0f, 1.5f);
                     const float bi = effective_blood();
-                    if (g_cfg.blood_pools && bi > 0.01f && hit >= 0.25f && g_time - t.last_splat_at >= 0.45) {
+                    if (g_cfg.blood_pools && bi > 0.01f && (hit >= 0.25f || corpse_melee_hit) && g_time - t.last_splat_at >= 0.35) {
                         t.last_splat_at = g_time;
                         apply_trauma_pack(h, TraumaKind::BloodSoak, 0.0f, 1.35f);
                         const vise::Vec3 fl = floor_at_ped(h, at);
@@ -4856,14 +5851,24 @@ void scan()
                         }
                     }
                 }
+                else if (corpse_melee_hit && src.type == TBlunt) {
+                    apply_trauma_pack(h, TraumaKind::FaceBlunt, 0.0f, 1.2f);
+                    const float bi = effective_blood();
+                    if (g_cfg.blood_pools && bi > 0.01f && g_time - t.last_splat_at >= 0.40) {
+                        t.last_splat_at = g_time;
+                        const vise::Vec3 fl = floor_at_ped(h, at);
+                        add_blood_pool_safe(fl);
+                    }
+                }
                 else if (explosive && hit >= 0.20f)
                     apply_trauma_pack(h, TraumaKind::Blast, std::clamp(hit * 1.3f, 0.35f, 1.0f), 1.0f);
 
-                if (!blunt && !src.unarmed && !unconscious_ko && !is_molotov) {
+                if ((!blunt || corpse_melee_hit) && !src.unarmed && !unconscious_ko && !is_molotov &&
+                    veh_contact != vehicle_impacts::Event::World) {
                     const char* wtag = explosive ? "explosion"
                                      : veh_or_crash ? "impact"
-                                     : src.type == TBlade ? "blade"
-                                     : is_bullet_gun ? "gunshot" : "hit";
+                                     : src.type == TBlade ? (corpse ? "corpse-blade" : "blade")
+                                     : corpse_melee_hit ? "corpse-blunt" : "hit";
                     wounds::apply_hit(i, pool.capacity, h, part, drop, t.max_health, now,
                                       explosive, veh_or_crash, wtag);
                 }
@@ -4881,36 +5886,79 @@ void scan()
         const bool falls = !whole && !fast_car && g_rng.next() < tune.drop;
         const cut_push::Push push = push_for(h, src, at, part, i, blast && explosive, whole,
                                              std::clamp(hit * strength, 0.f, 1.f), falls);
-        // For non-head, non-burst living cuts on standing peds (dying=0), set dies-when-injured=false and
+        const uint64_t pre_severed = limbs & ~kPartialMask;
+        // For non-head, non-burst living full cuts on standing peds (dying=0), set dies-when-injured=false and
         // clamp HP <= 45 BEFORE game::submit() so the dismemberment pass doesn't kill them next frame.
+        // Pure compound fractures (kPartialMask only) are natively non-fatal and don't force 45 HP.
         const bool pre_limb_protect = !corpse && now > 0 && g_cfg.fatal_cuts && g_cfg.dying &&
-                                      !whole && !(limbs & kHeadMask) && !is_bleeding(h);
+                                      pre_severed != 0 && !fatal_limb_loss(pre_severed, whole) && !is_bleeding(h);
         const int32_t pre_cut_hp = now;
         if (pre_limb_protect) {
-            const bool hf = (limbs & ~kSmallMask) == 0;
+            const bool hf = (pre_severed & ~kSmallMask) == 0;
             enter_dying(h, hf, !hf);
             if (now > 45) {
                 g_inv.invoke_void(vise::natives::ENTITY::SET_ENTITY_HEALTH, h, int32_t(45), vise::NativeHandle{}, false, false);
             }
         }
-        int result = game::submit(id, g_player_id, limbs, push);
-        // On peds wearing long pants or sleeves, the engine rejects mid-limb Calf/Forearm cuts because
-        // the outfit mesh only has ankle/wrist and hip/shoulder splits. Fall back to the parent
-        // whole-limb segment (never escalating Hand/Foot so 9mm stays strictly hands/feet).
+        // Promote eligible heavy headshots, explosions, and high-speed impacts from clean Head (bit 0)
+        // to engine HeadBlast (bit 1, skull burst), with automatic fallback to clean Head if an outfit rejects it.
+        if (g_cfg.head_blast && (limbs & (1ull << game::Head)) && !(t.cut & kHeadMask) && src.type != TBlade) {
+            bool use_head_blast = false;
+            if (explosive) {
+                use_head_blast = true;
+            } else if (is_bullet_gun) {
+                const PClass hcls = src.weapon >= 0 ? kWeapons[src.weapon].cls : kTypeClass[src.type];
+                if (src.type == TShotgun || hcls == PcFull || hcls == PcMagnum ||
+                    hcls == PcSniper || hcls == PcFifty) {
+                    use_head_blast = true;
+                } else if (hcls == PcIntermediate) {
+                    use_head_blast = (src.dist <= 12.f || g_rng.next() < 0.65f);
+                }
+            } else if (src.type == TVehicle && src.veh_mph >= 55.f) {
+                use_head_blast = true;
+            }
+            if (use_head_blast) {
+                limbs = (limbs & ~(1ull << game::Head)) | (1ull << game::HeadBlast);
+                if (limbs == (1ull << game::HeadBlast)) what = "head (HeadBlast)";
+            }
+        }
+        const bool ped_burning = (t.burn_start > 0.0) ||
+                                 g_inv.call<bool>(vise::natives::FIRE::IS_ENTITY_ON_FIRE, h);
+        const uint32_t submit_effect = (g_cfg.charred_wounds && (explosive || ped_burning))
+                                           ? game::kEffectCharred
+                                           : 0u;
+        int result = game::submit(id, g_player_id, limbs, push, false, submit_effect);
+        // If an outfit/head mesh rejects HeadBlast (bit 1), fall back cleanly to standard Head (bit 0).
+        if (result == 0 && (limbs & (1ull << game::HeadBlast))) {
+            const uint64_t hfb = (limbs & ~(1ull << game::HeadBlast)) | (1ull << game::Head);
+            const int hfb_res = game::submit(id, g_player_id, hfb, push, false, submit_effect);
+            if (hfb_res == 1) {
+                limbs = hfb;
+                result = 1;
+                if (limbs == (1ull << game::Head)) what = "head (decap fallback)";
+            }
+        }
+        // On peds wearing long pants, sleeves, dresses, or skirts, the engine rejects mid-limb Calf/Forearm
+        // cuts when the outfit mesh lacks that split. Try parent whole-limb first (hip/shoulder), then
+        // distal ankle/wrist (foot/hand) for dress/skirt/coat outfits that only have extremity splits.
         if (result == 0 && !whole) {
             uint64_t fb = 0;
-            for (int b = 0; b < 15; ++b) {
+            for (int b = 0; b <= 22; ++b) {
                 if (!(limbs & (1ull << b))) continue;
                 int nb = b;
                 if (b == game::LForearm) nb = game::LUpperArm;
                 else if (b == game::RForearm) nb = game::RUpperArm;
                 else if (b == game::LCalf) nb = game::LThigh;
                 else if (b == game::RCalf) nb = game::RThigh;
+                else if (b == game::LForearmPartial) nb = game::LUpperArmPartial;
+                else if (b == game::RForearmPartial) nb = game::RUpperArmPartial;
+                else if (b == game::LCalfPartial) nb = game::LThighPartial;
+                else if (b == game::RCalfPartial) nb = game::RThighPartial;
                 fb |= (1ull << nb);
             }
-            fb &= ~t.cut;
+            fb &= ~(t.cut | t.mangled | t.blocked | partial_mask_blocked_by(t.cut));
             if (fb && fb != limbs) {
-                const int fb_res = game::submit(id, g_player_id, fb, push);
+                const int fb_res = game::submit(id, g_player_id, fb, push, false, submit_effect);
                 if (fb_res == 1) {
                     limbs = fb;
                     result = 1;
@@ -4918,6 +5966,50 @@ void scan()
                     else if (fb == (1ull << game::RUpperArm)) what = "right arm (whole-limb fallback)";
                     else if (fb == (1ull << game::LThigh)) what = "left leg (whole-limb fallback)";
                     else if (fb == (1ull << game::RThigh)) what = "right leg (whole-limb fallback)";
+                    else if (fb & kPartialMask) what = "compound fracture (whole-limb fallback)";
+                }
+            }
+            // Second fallback: distal extremity (ankle/wrist) for dress/skirt/coat outfits that reject both mid & upper limb.
+            if (result == 0 && !(limbs & kPartialMask)) {
+                uint64_t dfb = 0;
+                for (int b = 0; b < 15; ++b) {
+                    if (!(limbs & (1ull << b))) continue;
+                    int nb = -1;
+                    if (b == game::LForearm || b == game::LUpperArm) nb = game::LHand;
+                    else if (b == game::RForearm || b == game::RUpperArm) nb = game::RHand;
+                    else if (b == game::LCalf || b == game::LThigh) nb = game::LFoot;
+                    else if (b == game::RCalf || b == game::RThigh) nb = game::RFoot;
+                    if (nb >= 0) dfb |= (1ull << nb);
+                }
+                dfb &= ~(t.cut | t.blocked);
+                if (dfb && dfb != limbs) {
+                    const int dfb_res = game::submit(id, g_player_id, dfb, push, false, submit_effect);
+                    if (dfb_res == 1) {
+                        limbs = dfb;
+                        result = 1;
+                        if (dfb == (1ull << game::LHand)) what = "left hand (outfit fallback)";
+                        else if (dfb == (1ull << game::RHand)) what = "right hand (outfit fallback)";
+                        else if (dfb == (1ull << game::LFoot)) what = "left foot (outfit fallback)";
+                        else if (dfb == (1ull << game::RFoot)) what = "right foot (outfit fallback)";
+                    }
+                }
+            }
+        }
+        if (result != 1) {
+            if ((limbs & kPartialMask) && !(limbs & ~kPartialMask)) {
+                // Outfit mesh lacks this partial drawable; mark attempted so follow-up shots don't retry it.
+                t.mangled |= (limbs & kPartialMask);
+            } else if (!whole && (limbs & ~kPartialMask)) {
+                // Outfit mesh lacks stump geometry for this limb: record blocked so repeated bursts don't spam
+                // submit(), and still emit blood splatter & wound soak so shots visibly chew up the limb.
+                t.blocked |= (limbs & ~kPartialMask);
+                if (g_cfg.blood_pools && effective_blood() > 0.01f && g_time - t.last_splat_at >= 0.20) {
+                    t.last_splat_at = g_time;
+                    if (is_bullet_gun) {
+                        const PClass gcls = src.weapon >= 0 ? kWeapons[src.weapon].cls : kTypeClass[src.type];
+                        spill_gunshot(h, at, src.by_player ? player_pos : at, src.type, int(gcls), tp == PartHead, now <= 0);
+                    }
+                    apply_trauma_pack(h, TraumaKind::BloodSoak, std::clamp(0.35f * effective_blood(), 0.20f, 1.0f), 1.0f);
                 }
             }
         }
@@ -4930,13 +6022,25 @@ void scan()
             }
         }
         if (result == 1) {
-            t.cut |= limbs;
-            if (part && part->limb >= 0 && part->limb < 15) {
-                // Zero the entire severed limb chain so a severed foot/hand never leaves its parent
-                // calf/forearm pre-charged to instant-pop 1 bullet later.
+            const uint64_t severed = limbs & ~kPartialMask;
+            const uint64_t mangled_new = limbs & kPartialMask;
+            const bool partial_only = (severed == 0 && mangled_new != 0);
+            t.cut |= severed;
+            if (severed & kHeadMask) t.cut |= kHeadMask;
+            t.mangled |= mangled_new;
+            if (src.type == TVehicle || veh_contact == vehicle_impacts::Event::World) t.last_veh_cut_at = g_time;
+            if (severed != 0 && part && part->limb >= 0 && part->limb < 15) {
+                // On distal hand/foot severs, keep 50% of parent forearm/calf progress so continuing to spray
+                // up an arm or leg transitions smoothly; on full mid/proximal limb severs, reset the chain.
                 const int ch = limb_chain(part->limb);
+                const bool distal_only = (severed & ~kSmallMask) == 0;
                 if (ch == 0) {
                     t.limb_dmg[game::Head] = 0.f;
+                } else if (distal_only) {
+                    if (ch == 1)      { t.limb_dmg[game::LHand] = 0.f; t.limb_dmg[game::LForearm] *= 0.5f; }
+                    else if (ch == 2) { t.limb_dmg[game::RHand] = 0.f; t.limb_dmg[game::RForearm] *= 0.5f; }
+                    else if (ch == 3) { t.limb_dmg[game::LFoot] = 0.f; t.limb_dmg[game::LCalf]    *= 0.5f; }
+                    else if (ch == 4) { t.limb_dmg[game::RFoot] = 0.f; t.limb_dmg[game::RCalf]    *= 0.5f; }
                 } else if (ch == 1) {
                     t.limb_dmg[game::LHand] = t.limb_dmg[game::LForearm] = t.limb_dmg[game::LUpperArm] = 0.f;
                 } else if (ch == 2) {
@@ -4946,21 +6050,21 @@ void scan()
                 } else if (ch == 4) {
                     t.limb_dmg[game::RFoot] = t.limb_dmg[game::RCalf] = t.limb_dmg[game::RThigh] = 0.f;
                 }
-                if (ch >= 0) t.chain_hits[ch] = 0;
+                if (ch >= 0) t.chain_hits[ch] = distal_only ? 1 : 0;
             }
-            if (corpse || now <= 0) {
-                // Prevent a single sweep across a corpse from popping multiple limbs 0.1s apart.
-                t.hold_until = (std::max)(t.hold_until, g_time + 0.50);
+            if (severed != 0 && (corpse || now <= 0)) {
+                // Brief anti-double-pop cooldown without swallowing sustained full-auto sprays on corpses.
+                t.hold_until = (std::max)(t.hold_until, g_time + 0.30);
             }
             // Mark distal segments gone too so severed stumps don't re-trigger distal bone matches.
-            if (limbs & (1ull << game::LUpperArm)) t.cut |= (1ull << game::LForearm) | (1ull << game::LHand);
-            if (limbs & (1ull << game::LForearm))  t.cut |= (1ull << game::LHand);
-            if (limbs & (1ull << game::RUpperArm)) t.cut |= (1ull << game::RForearm) | (1ull << game::RHand);
-            if (limbs & (1ull << game::RForearm))  t.cut |= (1ull << game::RHand);
-            if (limbs & (1ull << game::LThigh))    t.cut |= (1ull << game::LCalf) | (1ull << game::LFoot);
-            if (limbs & (1ull << game::LCalf))     t.cut |= (1ull << game::LFoot);
-            if (limbs & (1ull << game::RThigh))    t.cut |= (1ull << game::RCalf) | (1ull << game::RFoot);
-            if (limbs & (1ull << game::RCalf))     t.cut |= (1ull << game::RFoot);
+            if (severed & (1ull << game::LUpperArm)) t.cut |= (1ull << game::LForearm) | (1ull << game::LHand);
+            if (severed & (1ull << game::LForearm))  t.cut |= (1ull << game::LHand);
+            if (severed & (1ull << game::RUpperArm)) t.cut |= (1ull << game::RForearm) | (1ull << game::RHand);
+            if (severed & (1ull << game::RForearm))  t.cut |= (1ull << game::RHand);
+            if (severed & (1ull << game::LThigh))    t.cut |= (1ull << game::LCalf) | (1ull << game::LFoot);
+            if (severed & (1ull << game::LCalf))     t.cut |= (1ull << game::LFoot);
+            if (severed & (1ull << game::RThigh))    t.cut |= (1ull << game::RCalf) | (1ull << game::RFoot);
+            if (severed & (1ull << game::RCalf))     t.cut |= (1ull << game::RFoot);
             ++g_bursts;
             float sdx = 0.f, sdy = 0.f;
             bool has_sdir = false;
@@ -4974,12 +6078,36 @@ void scan()
                 const float vlen = std::sqrt(vvel.x * vvel.x + vvel.y * vvel.y);
                 if (vlen > 0.5f) { sdx = vvel.x / vlen; sdy = vvel.y / vlen; has_sdir = true; }
             }
-            queue_aftermath(h, limbs, whole, now > 0, sdx, sdy, has_sdir, t.chest_trauma, t.gut_trauma);
-            // Attach native active arterial bleeding wound VFX & blood-soaking damage pack on dismemberment.
-            if (g_cfg.blood_pools && effective_blood() > 0.01f && raw_bone != 0) {
-                const float vfx_scale = std::clamp(effective_blood() * g_cfg.bleed_trail_intensity * (whole ? 1.5f : 1.0f), 0.2f, 2.5f);
-                trigger_bleeding_wound_vfx(h, raw_bone, has_sdir ? sdx : 0.f, has_sdir ? sdy : 0.f, vfx_scale);
-                apply_trauma_pack(h, TraumaKind::BloodSoak, std::clamp(0.45f * effective_blood(), 0.25f, 1.0f), 1.0f);
+            if (severed != 0) {
+                queue_aftermath(h, severed, whole, now > 0, sdx, sdy, has_sdir, t.chest_trauma, t.gut_trauma);
+            } else if (partial_only && now > 0 && (mangled_new & kPartialLegMask) &&
+                       !g_inv.call<bool>(vise::natives::PED::IS_PED_IN_ANY_VEHICLE, h, false)) {
+                // Mangled leg immediately buckles standing victims and leaves them visibly crippled.
+                if (!g_inv.call<bool>(vise::natives::PED::IS_PED_RAGDOLL, h)) drop_limp(h, 1400);
+                g_inv.invoke_void(FAKE_SET_PED_LOCO_INJURED, h, true, 1.0f);
+                t.limp_until = g_time + 60.0;
+            }
+            // Apply per-shot bullet wounds on mangling/severing gunshots too (full severs keep their own arterial VFX).
+            if (is_bullet_gun && (!corpse || corpse_impact)) {
+                apply_bullet_wounds(!partial_only);
+            }
+            {
+                constexpr uint64_t kArmAny = (0x3Full << 3) | (1ull << game::LUpperArmPartial) |
+                                             (1ull << game::LForearmPartial) | (1ull << game::RUpperArmPartial) |
+                                             (1ull << game::RForearmPartial);
+                constexpr uint64_t kLegAny = kLegMask | kPartialLegMask;
+                apply_combat_maiming((limbs & kArmAny) != 0, (limbs & kLegAny) != 0);
+            }
+            // Attach native active arterial bleeding wound VFX on full severs; keep compound fractures
+            // (partial_only) grounded with a light blood-soak pack instead of an arterial blood geyser.
+            const uint32_t vfx_bone = raw_bone ? raw_bone : game::bone_hash_for_limbs(limbs);
+            if (g_cfg.blood_pools && effective_blood() > 0.01f && vfx_bone != 0) {
+                if (!partial_only) {
+                    const float vfx_scale = std::clamp(effective_blood() * g_cfg.bleed_trail_intensity *
+                                                       (whole ? 1.5f : 1.0f), 0.2f, 2.5f);
+                    trigger_bleeding_wound_vfx(h, vfx_bone, has_sdir ? sdx : 0.f, has_sdir ? sdy : 0.f, vfx_scale);
+                }
+                apply_trauma_pack(h, TraumaKind::BloodSoak, std::clamp((partial_only ? 0.22f : 0.45f) * effective_blood(), 0.15f, 1.0f), 1.0f);
             }
             if (src.type == TVehicle) apply_trauma_pack(h, TraumaKind::Vehicle, 0.85f, 1.0f);
             else if (src.type == TBlade) apply_trauma_pack(h, TraumaKind::Blade, 0.80f, 1.0f);
@@ -4992,18 +6120,19 @@ void scan()
             if (!corpse) g_inv.invoke_void(vise::natives::ENTITY::CLEAR_ENTITY_LAST_DAMAGE_ENTITY, h);
         }
         if (g_cfg.log) {
+            const char* fx_tag = (submit_effect == game::kEffectCharred) ? " [charred]" : "";
             if (gun_logged) {
                 logf(result >= 0 ? VISE_LOG_INFO : VISE_LOG_WARN,
-                     "overkill: [%.2fs] %s hp=%d->%d/%d (drop=%d, bone=0x%08X) +%.2f -> %.2f/%.2f (hits=%d/%d, var=%.2f, w=%.2f) -> %s %s: %s",
+                     "overkill: [%.2fs] %s hp=%d->%d/%d (drop=%d, bone=0x%08X) +%.2f -> %.2f/%.2f (hits=%d/%d, var=%.2f, w=%.2f) -> %s %s%s: %s",
                      g_time, by, pre_hp, now, t.max_health, drop, raw_bone,
                      gun_step, gun_accum, gun_target, gun_hits, gun_min_hits, gun_var, gun_wmult,
-                     what, whole ? "" : falls ? "drops" : "blasted off",
+                     what, whole ? "" : falls ? "drops" : "blasted off", fx_tag,
                      result == 1 ? "accepted" : result == 0 ? "rejected" : result == -1 ? "unavailable" : "faulted (disabled)");
             } else {
                 logf(result >= 0 ? VISE_LOG_INFO : VISE_LOG_WARN,
-                     "overkill: [%.2fs] %s hp=%d->%d/%d (drop=%d, %.0f%%, mph=%.0f, bone=0x%08X) -> %s %s: %s",
+                     "overkill: [%.2fs] %s hp=%d->%d/%d (drop=%d, %.0f%%, mph=%.0f, bone=0x%08X) -> %s %s%s: %s",
                      g_time, by, pre_hp, now, t.max_health, drop, hit * 100.f, src.veh_mph, raw_bone, what,
-                     whole ? "" : falls ? "drops" : "blasted off",
+                     whole ? "" : falls ? "drops" : "blasted off", fx_tag,
                      result == 1 ? "accepted" : result == 0 ? "rejected" : result == -1 ? "unavailable" : "faulted (disabled)");
             }
         }
@@ -6790,6 +7919,12 @@ inline void tick(double dt)
         }
         if (want && g_cfg.mortal_hits && g_cfg.fatal_cuts && g_cfg.dying) mortal_hook::enable();
         else mortal_hook::disable();
+        static bool no_comp_shotgun = false;
+        const bool want_no_comp = want && g_cfg.anatomical_wounds;
+        if (want_no_comp != no_comp_shotgun) {
+            g_inv.invoke_void(vise::natives::GRAPHICS::DISABLE_COMPOSITE_SHOTGUN_DECALS, want_no_comp);
+            no_comp_shotgun = want_no_comp;
+        }
     }
     if (g_deferring) return;
     menu::tick();
@@ -6798,6 +7933,7 @@ inline void tick(double dt)
     guide::tick();
 #endif
     if (!g_cfg.enabled || !game::available) {
+        ground_stab::restore();
         loose_gore_tick(0, true);
         restore_speech_cooldowns();
         vehicle_impacts::clear();
@@ -6850,6 +7986,8 @@ inline void stop()
     loose_gore_tick(0, true);
     restore_speech_cooldowns();
     mortal_hook::disable();
+    ground_stab::restore();
+    g_inv.invoke_void(vise::natives::GRAPHICS::DISABLE_COMPOSITE_SHOTGUN_DECALS, false);
     vehicle_impacts::clear();
     wounds::clear();
     native_gore::disable();

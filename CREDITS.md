@@ -9,6 +9,28 @@ Dynamic Overkill is a heavily modified derivative of:
 1. **[Overkill VI](https://github.com/WinterMeat/OverkillVI)** (v1.3.0 & selective v2.0.0-pengvin.1 modules, GPL-3.0-only) by **WinterMeat**
 2. **[Brutal Overkill](https://github.com/gw1337x/pengvin-brutal-overkill)** (v1.1.2, GPL-3.0-only) by **gw1337x**
 
+### Modifications by dusk-works (2026-12-31, v1.2.0)
+- **Compound-fracture mangled limbs & outfit fallbacks (`port/overkill_core.hpp`):**
+  - Added staged compound-fracture / mangled limb trauma before full severing across sustained gunfire, wheel crushes, medium/high-speed vehicle hits, mid-shell blasts, and repeated corpse blunt strikes, paired with bi-directional outfit fallbacks (mid-limb → upper-limb → extremity) and per-ped blocked-limb tracking.
+- **Head explosion (`HeadBlast`) & charred blast/fire wounds (`port/overkill_core.hpp`):**
+  - Added native skull-burst `HeadBlast` promotion for shotguns, heavy rifles, snipers, magnums, blasts, and high-speed impacts (with automatic fallback to clean decapitation if an outfit rejects it; blades stay clean cuts).
+  - Applied native scorched/charred dismemberment visuals on explosions and burning victims, and made hip-level thigh amputations and multi-limb blast trauma immediately fatal so victims collapse naturally instead of writhing on a missing thigh.
+- **Functional combat maiming (`port/overkill_core.hpp`):**
+  - Added live tactical maiming on human combat hits: right/dominant hand and forearm hits force weapon drops (`MAKE_PED_DROP_WEAPON`) and progressively degrade accuracy and fire rate; leg hits apply persistent limps and knee-buckle staggers; head/blast/vehicle impacts knock off hats, glasses, and helmets (`KNOCK_OFF_PED_PROP`).
+- **Downed & corpse melee chops, ground-stabs & blunt blows (`port/overkill_core.hpp`):**
+  - Integrated runtime ground-strike table swapping (adapted from MIT-licensed *Brutal Combat*'s `GroundStabTable` pattern by **gw1337x**, with signature verification, cooperative move-kind checking, and exact byte-ownership restoration) so machetes/cleavers perform real downward chops, knives perform ground-stabs, and one-handed blunt tools perform downward blows instead of kicking.
+  - Added continuous downward hand-contact detection for corpse melee chops and ground decapitations (strictly requiring the weapon hand to plunge downward onto the corpse bone so mid-air swings never falsely hit nearby bodies).
+- **Unified living + corpse vehicle crush & flying ragdoll wall/pole impacts (`port/vehicle_impacts.hpp`, `port/overkill_core.hpp`):**
+  - Extended wheel-crush detection to dead bodies touching the player's vehicle, grounded living slow-crush pinning rules, and fixed flying ragdoll Delta-V tracking for both living and dead car/blast-launched bodies slamming into walls, poles, and pavement.
+- **Engine-level center-mass lethality, bullet wounds & quality-of-life fixes (`port/mortal_hits.hpp`, `port/wounds.hpp`, `port/overkill_core.hpp`):**
+  - Moved realistic center-mass and upper-arm bullet damage floors directly inside `mortal_hook::on_hit` so lethal shots preserve 100% native kill hitmarkers, honor updates, and audio while keeping hand/foot shots non-lethal on downed victims; tightened rifle gunfight bursts and corpse limb-shaft ray matching.
+  - Upgraded per-shot gunshot wounds across living targets and corpses with caliber-scaled intensity, alternating torso zones, individual shotgun pellet decals (`DISABLE_COMPOSITE_SHOTGUN_DECALS`), and outer-surface bleeding entry wound VFX.
+  - Captured exact engine weapon hashes inside `mortal_hook::on_hit` so kicks while holding a machete never trigger blade cuts; smoothed fire-runner suffocation transitions so burning screams finish naturally without mid-syllable cutoffs; hardened optional peaceful pet protection for both dogs and cats with full ragdoll/collision locks and blood-decal cleanup.
+  - Expanded live PengVIn configuration to **61 settings** (`port/overkill_pengvin.cpp`).
+
+### Modifications by dusk-works (2026-12-31, v1.1.2)
+- Added PengVIn catalog compliance updates (`rust-toolchain.toml`, locked release builds, `enabled = false` default, plain-English documentation) and refined `hit_source` guards so unarmed shoves and grapples never inherit a held firearm.
+
 ### Modifications by dusk-works (2026-12-30, v1.1.1)
 - Removed human pet-owner invincibility so civilian NPCs are never accidentally made invincible during firefights; refined optional `Protect peaceful pets` (now Off by default) to shield only peaceful ambient dogs/cats and send them fleeing safely if startled, while leaving mission/scripted/K9/guard dogs and wildlife untouched.
 - Added 4 live PengVIn controls (`56` total): `Fire runner chance (%)`, `Crash trauma strength`, `Muzzle awareness`, and `Hand/foot loss bleed-out`.
@@ -45,8 +67,9 @@ Please report issues with Dynamic Overkill to **dusk-works**, not to WinterMeat 
 
 ## Upstream Sources & Acknowledgments
 
-### Brutal Overkill (gw1337x, 2026-12-21, GPL-3.0-only)
-- Pistol-whip and bare-fist detection, blunt and blade dismemberment switches, seamless kill slow-motion, melee hit-stop, progressive melee facial injuries, and PengVIn live host settings integration.
+### Brutal Overkill & Brutal Combat (gw1337x, GPL-3.0-only & MIT)
+- **Brutal Overkill** (GPL-3.0-only): Initial PengVIn port, pistol-whip and bare-fist detection, blunt and blade dismemberment switches, seamless kill slow-motion, melee hit-stop, progressive melee facial injuries, live host settings integration, and design inspiration for staged compound fractures, `HeadBlast`, charred gore, and functional combat maiming.
+- **Brutal Combat** (MIT): Runtime `GroundStabTable` swap pattern (`CMeleeAction` stomp-to-strike table mapping and cooperative byte-ownership restore) enabling authentic downward machete chops, knife ground-stabs, and one-handed blunt blows on downed and dead peds.
 
 ### Overkill VI (WinterMeat, v1.3.0 & v2.0.0-pengvin.1, GPL-3.0-only)
 

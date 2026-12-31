@@ -20,6 +20,7 @@ struct State {
     double sampled_at = 0.0, event_until = 0.0;
     impact_rules::Cooldowns cooldown;
     Event event = Event::None;
+    float event_impact = 0.f;
     bool event_vehicle_bone = false;
 };
 std::vector<State> states;
@@ -41,6 +42,10 @@ inline vise::Vec3 motion_before(uint32_t slot)
 }
 inline void consume(uint32_t slot) { if (slot < states.size()) states[slot].event = Event::None; }
 inline bool vehicle_bone(uint32_t slot) { return slot < states.size() && states[slot].event_vehicle_bone; }
+inline float impact_for(uint32_t slot)
+{
+    return slot < states.size() && g_time <= states[slot].event_until ? states[slot].event_impact : 0.f;
+}
 
 inline void tick()
 {
@@ -80,23 +85,30 @@ inline void tick()
         vise::NativeHandle h{};
         if (!game::to_handle(reinterpret_cast<void*>(pool.storage + i * uintptr_t(pool.stride)), h)) continue;
         const int health = g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_HEALTH, h);
-        // Human-only; a lethal crash still counts for someone sampled alive in their seat.
-        if ((health <= 0 && !(s.sampled && s.seated)) ||
-            !g_inv.call<bool>(vise::natives::PED::IS_PED_HUMAN, h)) {
+        // Human-only; track living peds, lethal cabin crashes, AND fast-moving/flying dead ragdolls
+        // so a ped killed by a high-speed car launch or blast still gets wall/pole slam trauma.
+        if (!g_inv.call<bool>(vise::natives::PED::IS_PED_HUMAN, h)) {
             s.sampled = false;
             continue;
         }
         const bool is_player = player.valid() && same(h, player);
         if (!is_player && spared(h, partner, your_group)) { s.sampled = false; continue; }
+        const bool in_seat = seated(h);
+        const bool ragdoll = !in_seat && g_inv.call<bool>(vise::natives::PED::IS_PED_RAGDOLL, h);
+        auto velocity = g_inv.call<vise::Vec3>(vise::natives::ENTITY::GET_ENTITY_VELOCITY, h, int32_t(0));
+        if (health <= 0 && !(s.sampled && s.seated)) {
+            const float cur_spd = impact_rules::length(vector(velocity));
+            if (!ragdoll || (cur_spd < 4.0f && s.prev_speed < 4.0f && !s.airborne)) {
+                s.sampled = false;
+                continue;
+            }
+        }
         s.id = id;
         s.ped = h;
-        const bool in_seat = seated(h);
         const auto vehicle = in_seat ? g_inv.call<vise::NativeHandle>(vise::natives::PED::GET_VEHICLE_PED_IS_USING, h, false)
                                      : vise::NativeHandle{};
-        auto velocity = g_inv.call<vise::Vec3>(vise::natives::ENTITY::GET_ENTITY_VELOCITY, h, int32_t(0));
         const auto position = g_inv.call<vise::Vec3>(vise::natives::ENTITY::GET_ENTITY_COORDS, h, true);
         const bool airborne = g_inv.call<bool>(vise::natives::ENTITY::IS_ENTITY_IN_AIR, h);
-        const bool ragdoll = !in_seat && g_inv.call<bool>(vise::natives::PED::IS_PED_RAGDOLL, h);
         const bool ped_collided = !in_seat && g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING, h);
         vise::Vec3 car_velocity{};
         float body_health = 1.f;
@@ -148,23 +160,35 @@ inline void tick()
                 strength = g_cfg.occupant_impact_strength;
                 event = Event::Occupant;
             } else if (!in_seat) {
-                const bool collided = impact_rules::new_contact(ped_collided, s.ped_collided, ragdoll && !s.ragdoll);
+                // Unarmored flying ragdolls slamming into concrete/poles trigger at 80% of cabin-crash
+                // min speed (~9.6 m/s / 21.5 mph at default 12 m/s) while keeping 2-sample sustained
+                // flight so low-speed bridge shoves (1-4 m/s) can never falsely fire.
+                // Check ped_collided directly (not just rising-edge new_contact) so ragdolls that
+                // scraped a hood or skimmed asphalt before hitting a pole dead-stop still register.
+                const float ragdoll_min = (std::max)(8.0f, g_cfg.impact_min_speed * 0.80f);
+                const bool collided = ped_collided;
                 const bool landed = s.airborne && !airborne;
                 const auto before = s.seated ? s.car_velocity : s.velocity;
-                // Require sustained pre-impact speed across 2 consecutive samples for non-ejection world impacts
-                // so a 1-frame ragdoll clipping/depenetration spike against a ledge cannot inject fake fall trauma.
-                const bool sustained_motion = s.seated || s.prev_speed >= g_cfg.impact_min_speed * 0.65f;
+                const bool sustained_motion = s.seated || s.prev_speed >= ragdoll_min * 0.65f;
                 hit = sustained_motion &&
-                      impact_rules::world_impact(vector(before), vector(velocity), collided, landed, g_cfg.impact_min_speed);
+                      impact_rules::world_impact(vector(before), vector(velocity), collided, landed, ragdoll_min);
                 impact = impact_rules::lost_speed(vector(before), vector(velocity));
                 strength = g_cfg.world_impact_strength;
-                event = g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE, h)
+                // A ped already flying freely as a fast ragdoll who suddenly loses >= ragdoll_min in 50 ms
+                // just slammed into a wall, pole, barrier, or pavement — even if HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE
+                // is still lingering from the car that launched them 0.4 s earlier.
+                const bool already_flying_ragdoll = s.ragdoll && s.prev_speed >= ragdoll_min * 0.65f;
+                event = (!already_flying_ragdoll &&
+                         g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE, h))
                             ? Event::VehicleStrike
                             : Event::World;
             }
             if (hit) {
-                s.cooldown.mark(in_seat, g_time);
+                // Never burn the world-impact cooldown on VehicleStrike so a follow-up wall/pole slam
+                // 0.3 s after a car launch is never blocked.
+                if (event != Event::VehicleStrike) s.cooldown.mark(in_seat, g_time);
                 s.event = event;
+                s.event_impact = impact;
                 s.event_until = g_time + 0.25;
                 s.before = s.seated ? s.car_velocity : s.velocity;
                 const int max_health = g_inv.call<int32_t>(vise::natives::ENTITY::GET_ENTITY_MAX_HEALTH, h);
@@ -174,16 +198,21 @@ inline void tick()
                 // Do not inject extra damage on vehicle strikes when our 5-tier TVehicle model already handles them;
                 // apply supplemental Delta-V damage on cabin crashes and high-speed world/ejection impacts.
                 if (event != Event::VehicleStrike) {
-                    const int wanted = impact_rules::damage(impact, max_health, strength);
-                    const int add = impact_rules::supplement(wanted, already_taken);
-                    if (add > 0) {
-                        g_inv.invoke_void(vise::natives::PED::APPLY_DAMAGE_TO_PED, h, int32_t(add), int32_t(0),
-                                          vise::NativeHandle{}, false, joaat32("WEAPON_FALL"));
-                    }
-                    if (g_cfg.log) {
-                        logf(VISE_LOG_INFO, "overkill: [%.2fs] %s impact %.1f m/s (native=%d, added=%d%s)",
-                             g_time, event == Event::Occupant ? "cabin crash" : "world/fall",
-                             impact, already_taken, add, is_player ? ", player" : "");
+                    if (health > 0) {
+                        const int wanted = impact_rules::damage(impact, max_health, strength);
+                        const int add = impact_rules::supplement(wanted, already_taken);
+                        if (add > 0) {
+                            g_inv.invoke_void(vise::natives::PED::APPLY_DAMAGE_TO_PED, h, int32_t(add), int32_t(0),
+                                              vise::NativeHandle{}, false, joaat32("WEAPON_FALL"));
+                        }
+                        if (g_cfg.log) {
+                            logf(VISE_LOG_INFO, "overkill: [%.2fs] %s impact %.1f m/s (native=%d, added=%d%s)",
+                                 g_time, event == Event::Occupant ? "cabin crash" : "ragdoll/world",
+                                 impact, already_taken, add, is_player ? ", player" : "");
+                        }
+                    } else if (g_cfg.log) {
+                        logf(VISE_LOG_INFO, "overkill: [%.2fs] ragdoll wall/pole impact %.1f m/s (corpse)",
+                             g_time, impact);
                     }
                 }
             }

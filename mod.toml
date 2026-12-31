@@ -1,5 +1,5 @@
 name = "Dynamic Overkill"
-version = "1.1.1"
+version = "1.1.2"
 author = "dusk-works (based on Overkill VI by WinterMeat & Brutal Overkill by gw1337x)"
 description = "Dynamic, live-tunable gore, trauma, suffering audio, fire, and combat aftermath overhaul for PengVIn."
 library = "libdynamic_overkill.so"

@@ -11,6 +11,7 @@ struct State {
     vise::NativeHandle ped{}, vehicle{};
     vise::Vec3 velocity{}, car_velocity{}, position{}, before{};
     float body_health = 1.f;
+    float prev_speed = 0.f;
     int health = 0;
     bool seated = false, airborne = false, sampled = false;
     bool ped_collided = false, car_collided = false, ragdoll = false;
@@ -150,7 +151,11 @@ inline void tick()
                 const bool collided = impact_rules::new_contact(ped_collided, s.ped_collided, ragdoll && !s.ragdoll);
                 const bool landed = s.airborne && !airborne;
                 const auto before = s.seated ? s.car_velocity : s.velocity;
-                hit = impact_rules::world_impact(vector(before), vector(velocity), collided, landed, g_cfg.impact_min_speed);
+                // Require sustained pre-impact speed across 2 consecutive samples for non-ejection world impacts
+                // so a 1-frame ragdoll clipping/depenetration spike against a ledge cannot inject fake fall trauma.
+                const bool sustained_motion = s.seated || s.prev_speed >= g_cfg.impact_min_speed * 0.65f;
+                hit = sustained_motion &&
+                      impact_rules::world_impact(vector(before), vector(velocity), collided, landed, g_cfg.impact_min_speed);
                 impact = impact_rules::lost_speed(vector(before), vector(velocity));
                 strength = g_cfg.world_impact_strength;
                 event = g_inv.call<bool>(vise::natives::ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE, h)
@@ -184,6 +189,7 @@ inline void tick()
             }
         }
         s.vehicle = vehicle;
+        s.prev_speed = continuous ? impact_rules::length(vector(s.velocity)) : 0.f;
         s.velocity = velocity;
         s.car_velocity = car_velocity;
         s.position = position;

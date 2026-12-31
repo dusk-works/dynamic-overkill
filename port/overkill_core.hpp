@@ -1,4 +1,4 @@
-// Modified by dusk-works, 2026-12-30: Dynamic Overkill v1.1.1 (GPL-3.0-only) — grounded realism, ballistic
+// Modified by dusk-works, 2026-12-31: Dynamic Overkill v1.1.2 (GPL-3.0-only) — grounded realism, ballistic
 // round-count dismemberment, 4-shell radial blast engine, loose gore persistence, directional limb physics,
 // 7-zone anatomical wounds, engine-level non-vital bleed-out hook, human bailout/crash trauma, blood &
 // growing bleed-out pools, 4-stage suffering audio & facial moods, fire runners & burnout overhaul, vehicle
@@ -86,7 +86,7 @@ typedef const OverkillGoreV1*(VISE_CALL* OverkillGoreGetV1)(void);
 
 namespace overkill {
 
-inline constexpr const char* kVersion = "1.1.1 (Dynamic Overkill)";
+inline constexpr const char* kVersion = "1.1.2 (Dynamic Overkill)";
 
 namespace {
 
@@ -573,27 +573,6 @@ constexpr uint32_t kNearest[] = {
     joaat32("SKEL_R_Thigh"), joaat32("SKEL_Spine2"), joaat32("SKEL_Pelvis"), joaat32("SKEL_Spine0"),
 };
 
-// Cuts the game is confirmed to show: head, upper arm (whole arm), thigh (whole leg).
-int whole_limb(int limb)
-{
-    switch (limb) {
-    case game::LHand: case game::LForearm: return game::LUpperArm;
-    case game::RHand: case game::RForearm: return game::RUpperArm;
-    case game::LFoot: case game::LCalf: return game::LThigh;
-    case game::RFoot: case game::RCalf: return game::RThigh;
-    default: return limb;
-    }
-}
-const char* limb_name(int limb)
-{
-    switch (limb) {
-    case game::Head: return "head";
-    case game::LUpperArm: return "left arm"; case game::RUpperArm: return "right arm";
-    case game::LThigh: return "left leg"; case game::RThigh: return "right leg";
-    default: return "limb";
-    }
-}
-
 const BonePart* part_of(uint32_t bone)
 {
     for (const auto& b : kBones) if (b.bone == bone) return &b;
@@ -802,7 +781,7 @@ constexpr uintptr_t scale_lock_rva = 0x098F8278; // SET_TIME_SCALE's lock byte (
 bool active = false;
 double fine_hold_until = 0;
 bool is_hitstop = false; // the slowdown running is a melee hit-stop: a kill may take over from it
-double started = 0, next_allowed = 0, next_hitstop_allowed = 0, last_shot = -100, cam_last = 0;
+double started = 0, next_allowed = 0, next_hitstop_allowed = 0, last_shot = -100;
 float last_set = 1.f, hold = 0;
 float cur_speed = .25f, cur_recover = .25f, cur_cooldown = 2.f;
 uint32_t rng = 0x5EED1234u;
@@ -1770,6 +1749,28 @@ static_assert(offsetof(AmbientSpeechParams, flag_104) == 0x3C);
 static_assert(offsetof(AmbientSpeechParams, flag_107) == 0x44);
 static_assert(offsetof(AmbientSpeechParams, flag_1a2) == 0x45);
 
+struct SavedSpeechCtx {
+    uintptr_t ptr = 0;
+    uint32_t orig_cd = 0;
+    float orig_prob = 1.0f;
+};
+std::vector<SavedSpeechCtx> g_saved_speech_ctx;
+
+void restore_speech_cooldowns()
+{
+#ifndef _WIN32
+    if (!pengvin::host || !pengvin::host->memory.write) {
+        g_saved_speech_ctx.clear();
+        return;
+    }
+    for (const SavedSpeechCtx& s : g_saved_speech_ctx) {
+        pengvin::host->memory.write(s.ptr + 0x20, reinterpret_cast<const uint8_t*>(&s.orig_cd), sizeof(s.orig_cd));
+        pengvin::host->memory.write(s.ptr + 0x30, reinterpret_cast<const uint8_t*>(&s.orig_prob), sizeof(s.orig_prob));
+    }
+#endif
+    g_saved_speech_ctx.clear();
+}
+
 // Resets GTA VI 1.0.2.1's internal 5-second SpeechContext repeat timer (+0x20) and random probability
 // gate (+0x30) via FindSpeechContext (RVA 0x01FC0750), and optionally clears the 8-slot pain ring
 // buffer (RVA 0x07BC8400, used by audition_tick).
@@ -1791,6 +1792,17 @@ void reset_speech_cooldown(uint32_t speech_hash, bool clear_pain_ring = false)
         rd(g_base + 0x07BD0648, dummy_ptr);
         if (os::call_game(g_base + 0x01FC0750, ctx_ptr, uint64_t(speech_hash)) &&
             ctx_ptr > 0x10000 && ctx_ptr != dummy_ptr && rd(ctx_ptr, type_id) && type_id == 0x11) {
+            bool already_saved = false;
+            for (const SavedSpeechCtx& s : g_saved_speech_ctx) {
+                if (s.ptr == static_cast<uintptr_t>(ctx_ptr)) { already_saved = true; break; }
+            }
+            if (!already_saved) {
+                SavedSpeechCtx saved{};
+                saved.ptr = static_cast<uintptr_t>(ctx_ptr);
+                if (rd(ctx_ptr + 0x20, saved.orig_cd) && rd(ctx_ptr + 0x30, saved.orig_prob)) {
+                    g_saved_speech_ctx.push_back(saved);
+                }
+            }
             const uint32_t zero_ms = 0;
             const float full_prob = 1.0f;
             pengvin::host->memory.write(ctx_ptr + 0x20, reinterpret_cast<const uint8_t*>(&zero_ms), sizeof(zero_ms));
@@ -3213,17 +3225,17 @@ Source hit_source(const vise::NativeHandle& ped, const vise::NativeHandle& playe
 {
     Source s;
     const auto who = g_inv.call<vise::NativeHandle>(vise::natives::ENTITY::_GET_ENTITY_MOST_RECENT_DAMAGER, ped);
-    bool who_ped = false, who_vehicle = false, who_melee = false;
+    bool who_ped = false, who_vehicle = false, who_melee = false, who_shooting = false;
     if (who.valid() && g_inv.call<bool>(vise::natives::ENTITY::DOES_ENTITY_EXIST, who)) {
         s.by = who;
         who_ped = g_inv.call<bool>(vise::natives::ENTITY::IS_ENTITY_A_PED, who);
         who_vehicle = g_inv.call<bool>(vise::natives::ENTITY::IS_ENTITY_A_VEHICLE, who);
         if (who_ped && player.valid() && who.lo == player.lo && who.hi == player.hi) s.by_player = true;
         if (who_ped) {
-            const bool shooting = g_inv.call<bool>(vise::natives::PED::IS_PED_SHOOTING, who);
+            who_shooting = g_inv.call<bool>(vise::natives::PED::IS_PED_SHOOTING, who);
             const bool in_melee = g_inv.call<bool>(vise::natives::PED::IS_PED_IN_MELEE_COMBAT, who) ||
                                   g_inv.call<bool>(vise::natives::PED::IS_PED_PERFORMING_MELEE_ACTION, who, int32_t(1), uint32_t(0));
-            who_melee = in_melee && !shooting;
+            who_melee = in_melee && !who_shooting;
         }
         const auto from = g_inv.call<vise::Vec3>(vise::natives::ENTITY::GET_ENTITY_COORDS, who, true);
         const float dx = from.x - at.x, dy = from.y - at.y, dz = from.z - at.z;
@@ -3258,7 +3270,17 @@ Source hit_source(const vise::NativeHandle& ped, const vise::NativeHandle& playe
     }
     // what killed them, if this was the kill; else what the one who hurt them holds
     if (dead) s.hash = g_inv.call<uint32_t>(vise::natives::PED::GET_PED_CAUSE_OF_DEATH, ped);
-    if ((!s.hash || weapon_type(s.hash) == TOther) && who_ped)
+    const bool known_env_or_unarmed =
+        s.hash == kUnarmed ||
+        s.hash == joaat32("WEAPON_FALL") ||
+        s.hash == joaat32("WEAPON_DROWNING") ||
+        s.hash == joaat32("WEAPON_DROWNING_IN_VEHICLE") ||
+        s.hash == joaat32("WEAPON_FIRE") ||
+        s.hash == joaat32("WEAPON_BLEEDING") ||
+        s.hash == joaat32("WEAPON_EXHAUSTION") ||
+        s.hash == joaat32("WEAPON_RAMMED_BY_CAR") ||
+        s.hash == joaat32("WEAPON_RUN_OVER_BY_CAR");
+    if ((!s.hash || (!known_env_or_unarmed && weapon_type(s.hash) == TOther)) && who_ped)
         if (auto w = vise::game::Weapon(g_inv).current_weapon(who)) s.hash = *w;
     s.type = weapon_type(s.hash);
     s.weapon = weapon_index(s.hash);
@@ -3274,6 +3296,19 @@ Source hit_source(const vise::NativeHandle& ped, const vise::NativeHandle& playe
         s.type = TBlunt;
         s.weapon = -1;
         s.is_melee = true;
+    } else if (s.by_player && !who_ped_in_veh && is_firearm_type(s.type) && s.type != TLauncher &&
+               !who_shooting &&
+               (g_time - slowmo::last_shot > 0.45 + std::clamp(double(s.dist) / 250.0, 0.0, 1.5))) {
+        // Player on foot has not fired recently: a grapple, shove, stomp, or delayed fall/barrier bump
+        // while holding a gun must never be misattributed as a gunshot.
+        s.type = TOther;
+        s.weapon = -1;
+        s.is_melee = false;
+    } else if (s.by_player && s.type == TBlade && s.dist > 3.5f) {
+        // Beyond melee reach: a delayed fall or collision while holding a blade is not a slash.
+        s.type = TOther;
+        s.weapon = -1;
+        s.is_melee = false;
     } else if (s.type == TBlunt || s.type == TBlade || (s.type == TOther && who_melee)) {
         s.is_melee = true;
     }
@@ -4090,6 +4125,14 @@ void scan()
             src = hit_source(h, player, at, blast, by_vehicle, (now <= 0 || mortal_blow) && !corpse);
         }
         if (has_veh_contact) vehicle_impacts::consume(i);
+        // A Delta-V world/fall impact (not a blast or recent shot) must never inherit a held gun or blade.
+        if (veh_contact == vehicle_impacts::Event::World && !blast &&
+            (is_firearm_type(src.type) || src.type == TBlade) &&
+            (!src.by_player || g_time - slowmo::last_shot > 0.35)) {
+            src.type = TOther;
+            src.weapon = -1;
+            src.is_melee = false;
+        }
         g_inv.invoke_void(vise::natives::ENTITY::CLEAR_ENTITY_LAST_DAMAGE_ENTITY, h);
         if (corpse) drop = int32_t(corpse_share(src) * float(t.max_health) + .5f);
         else if (src.hash && !src.is_melee && (by_ped || by_vehicle)) {
@@ -5175,7 +5218,7 @@ int g_preset_known[kPresets] = {-1, -1, -1}; // cached: -1 not checked yet, 0 em
 bool preset_saved(int slot)
 {
     if (g_preset_known[slot] < 0) {
-        char sec[16], v[8];
+        char sec[32], v[8];
         std::snprintf(sec, sizeof sec, "preset%d", slot + 1);
         os::ini_read(sec, "Saved", "", v, sizeof v, g_ini);
         g_preset_known[slot] = v[0] != 0;
@@ -5184,7 +5227,7 @@ bool preset_saved(int slot)
 }
 void save_preset(int slot)
 {
-    char sec[16];
+    char sec[32];
     std::snprintf(sec, sizeof sec, "preset%d", slot + 1);
     g_section = sec;
     save_config();
@@ -5196,7 +5239,7 @@ void save_preset(int slot)
 bool load_preset(int slot)
 {
     if (!preset_saved(slot)) return false;
-    char sec[16];
+    char sec[32];
     std::snprintf(sec, sizeof sec, "preset%d", slot + 1);
     const bool log = g_cfg.log;
     g_section = sec;
@@ -6756,6 +6799,7 @@ inline void tick(double dt)
 #endif
     if (!g_cfg.enabled || !game::available) {
         loose_gore_tick(0, true);
+        restore_speech_cooldowns();
         vehicle_impacts::clear();
         wounds::clear();
         slowmo::stop();
@@ -6780,7 +6824,7 @@ inline void tick(double dt)
             g_training_applied = false;
         }
     }
-    loose_gore_tick(g_cfg.keep_corpses ? static_cast<int>(g_cfg.gore_seconds + 0.5f) : 0);
+    loose_gore_tick(static_cast<int>(g_cfg.gore_seconds + 0.5f));
     slowmo::tick();
     corpses::tick();
     aftermath_tick();
@@ -6804,6 +6848,7 @@ inline bool kill_cam_running() { return g_started && !g_deferring && slowmo::act
 inline void stop()
 {
     loose_gore_tick(0, true);
+    restore_speech_cooldowns();
     mortal_hook::disable();
     vehicle_impacts::clear();
     wounds::clear();

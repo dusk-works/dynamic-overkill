@@ -23,7 +23,7 @@ Most gore mods rely on rigid single-hit thresholds — cross a number, get the e
 
 ## How Dynamic Overkill Compares
 
-| Feature | Vanilla | Stock Overkill | **Dynamic Overkill (`v1.1.1`)** |
+| Feature | Vanilla | Stock Overkill | **Dynamic Overkill (`v1.1.2`)** |
 | :--- | :--- | :--- | :--- |
 | **Ballistic dismemberment** | Rare / scripted | Single-hit % threshold | **Caliber round-count engine** with per-ped variance, adjacent-segment spillover, shotgun spread cones, and living + post-mortem parity |
 | **Explosions & blasts** | Ragdoll / intact | Basic burst / partial | **4-shell radial + blast-facing engine** with 3D blast triangulation, per-limb proximity sorting, and grenade vs. heavy-blast profiles |
@@ -93,7 +93,7 @@ Most gore mods rely on rigid single-hit thresholds — cross a number, get the e
 3. Install and enable **Dynamic Overkill** (requires `g++` for C++20 compilation).
 
 ### Option 2 — Manual Prebuilt Release Zip (No Compiler Needed)
-1. Download `dynamic-overkill-v1.1.1-linux-x86_64.zip` from the [Releases](https://github.com/dusk-works/dynamic-overkill/releases) page.
+1. Download `dynamic-overkill-v1.1.2-linux-x86_64.zip` from the [Releases](https://github.com/dusk-works/dynamic-overkill/releases) page.
 2. Extract the `dynamic-overkill/` folder into your PengVIn mods directory (`~/.local/share/PengVIn/mods/dynamic-overkill/`).
 3. Enable **Dynamic Overkill** in PengVIn → **Mods**, launch the game, and tune via **Pause → Settings → PengVIn → Mods → Dynamic Overkill** — pick a one-click preset or adjust any of the 56 live settings. See [TUNING.md](TUNING.md) for the full reference.
 

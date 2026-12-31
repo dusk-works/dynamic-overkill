@@ -1,9 +1,11 @@
-// Modified by dusk-works, 2026-12-30: Dynamic Overkill v1.1.1 live PengVIn settings and presets (GPL-3.0-only).
+// Modified by dusk-works, 2026-12-31: Dynamic Overkill v1.1.2 live PengVIn settings and presets (GPL-3.0-only).
 // Previously modified by gw1337x, 2026-12-21: Brutal Overkill's settings registered with PengVIn and applied live.
 //
 // Overkill as a native Linux mod for PengVIn. All logic is in overkill_core.hpp, which talks to a VISE host:
 // this file is that host, over PengVIn's mod ABI.
 #include "overkill_core.hpp"
+
+#include <filesystem>
 
 namespace {
 namespace pv = overkill::pengvin;
@@ -497,6 +499,34 @@ void on_tick(uintptr_t, uint32_t, double dt, bool player_ready)
 }
 
 void on_shutdown(uintptr_t) { overkill::stop(); }
+
+// Resolve overkill.ini inside PengVIn's persistent host->data_dir so mod updates never wipe user edits.
+// Null-safe fallback to host->mod_dir, with one-time copy from mod_dir/overkill.ini if data_dir has none yet.
+std::string resolve_ini_path(const pv::Host* host)
+{
+    const bool has_data = host->data_dir.data && host->data_dir.len > 0;
+    const bool has_mod = host->mod_dir.data && host->mod_dir.len > 0;
+    std::error_code ec;
+    if (has_data) {
+        const std::filesystem::path data_dir(std::string_view(host->data_dir.data, host->data_dir.len));
+        std::filesystem::create_directories(data_dir, ec);
+        if (!ec) {
+            const std::filesystem::path target = data_dir / "overkill.ini";
+            if (!std::filesystem::exists(target, ec) && has_mod) {
+                const std::filesystem::path legacy =
+                    std::filesystem::path(std::string_view(host->mod_dir.data, host->mod_dir.len)) / "overkill.ini";
+                if (std::filesystem::exists(legacy, ec)) {
+                    std::filesystem::copy_file(legacy, target, std::filesystem::copy_options::skip_existing, ec);
+                }
+            }
+            return target.string();
+        }
+    }
+    if (has_mod) {
+        return (std::filesystem::path(std::string_view(host->mod_dir.data, host->mod_dir.len)) / "overkill.ini").string();
+    }
+    return "overkill.ini";
+}
 } // namespace
 
 extern "C" VISE_PLUGIN_EXPORT bool pengvin_mod_entry(const pv::Host* host, Callbacks* callbacks)
@@ -505,7 +535,7 @@ extern "C" VISE_PLUGIN_EXPORT bool pengvin_mod_entry(const pv::Host* host, Callb
         callbacks->size < sizeof(Callbacks))
         return false;
     pv::host = host;
-    g_ini_path = std::string(host->mod_dir.data, host->mod_dir.len) + "/overkill.ini";
+    g_ini_path = resolve_ini_path(host);
     register_host_config(host);
     overkill::g_host_settings = apply_host_config; // PengVIn's settings win over overkill.ini's
     g_vise.size = sizeof g_vise;

@@ -95,7 +95,7 @@ Dynamic Overkill, Overkill VI, Brutal Overkill, and Enhanced Gore all handle dis
 - **Overkill VI (WinterMeat):** The original foundation — classic single-hit weapon thresholds, optional player and animal gore, and fly-in kill cams.
 - **Brutal Overkill (gw1337x):** Staged locational trauma with a lighter, focused setting footprint, optional player gore, and rapid upstream iteration.
 - **Enhanced Gore:** Custom 3D torso-dent and intestine meshes with its own hotkey menu.
-- **Dynamic Overkill (dusk-works):** Built around systemic variation, stock-coupled armor and ballistics, tire-exact vehicle and fall physics, downed/corpse chops and stabs, 4-stage movement- and wound-reactive agony audio, panic fire runners with 2-beat suffocation burnout, wound-anchored surf-safe blood pools, one-click presets + 61 organized live PengVIn sliders, and strictly human-only combat (no animal gore).
+- **Dynamic Overkill (dusk-works):** Built around systemic variation, stock-coupled armor and ballistics, tire-exact vehicle and fall physics, downed/corpse chops and stabs, 4-stage movement- and wound-reactive agony audio, panic fire runners with 2-beat suffocation burnout, wound-anchored surf-safe blood pools, one-click presets + 61 organized live PengVIn controls, and strictly human-only combat (no animal gore).
 
 ---
 

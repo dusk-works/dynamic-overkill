@@ -8,7 +8,7 @@ Every setting is in **Pause → Settings → PengVIn → Mods → Dynamic Overki
 
 ## Presets
 
-Choose one from **[Presets] Tuning preset** at the top of the page. It applies straight away; back out and reopen the page to see the sliders update. Moving any slider or toggle a preset controls switches the dropdown to **Custom** and keeps your changes.
+Choose one from **[Presets] Tuning preset** at the top of the page. It applies straight away; back out and reopen the page to see the controls update. Moving any slider or toggle a preset controls switches the dropdown to **Custom** and keeps your changes.
 
 > **Grounded Realism is the default and the recommended starting point** — it's the Vanilla+ realism balance the mod was built and playtested around. Subtle, Heavy Action, and Extreme are scaled starting points you can tweak to taste.
 

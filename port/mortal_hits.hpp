@@ -23,6 +23,7 @@ struct Slot {
     std::atomic<uint32_t> bone{0}, weapon{0}, judged{0}; // the last killing hit, for the log
     std::atomic<uint32_t> hit_weapon{0}; // exact engine weapon hash from last on_hit (living)
     std::atomic<uint32_t> hit_ms{0};     // ticks_ms() when hit_weapon was recorded
+    std::atomic<uint8_t> armored{0};     // 1 while ped has live stock body armour > 0.5
 };
 inline Slot slots[kSlots];
 
@@ -65,7 +66,11 @@ inline void forget(uint32_t slot)
     if (slot >= kSlots) return;
     Slot& s = slots[slot];
     s.may = 0; s.first = 0; s.pending = 0; s.judged = 0;
-    s.hit_weapon = 0; s.hit_ms = 0;
+    s.hit_weapon = 0; s.hit_ms = 0; s.armored = 0;
+}
+inline void set_armored(uint32_t slot, bool v)
+{
+    if (slot < kSlots) slots[slot].armored.store(v ? 1 : 0, std::memory_order_relaxed);
 }
 inline uint32_t recent_weapon(uint32_t slot, uint32_t now_ms, uint32_t window_ms = 300)
 {

@@ -9,6 +9,22 @@ Dynamic Overkill is a heavily modified derivative of:
 1. **[Overkill VI](https://github.com/WinterMeat/OverkillVI)** (v1.3.0 & selective v2.0.0-pengvin.1 modules, GPL-3.0-only) by **WinterMeat**
 2. **[Brutal Overkill](https://github.com/gw1337x/pengvin-brutal-overkill)** (v1.1.2, GPL-3.0-only) by **gw1337x**
 
+### Modifications by dusk-works (2027-01-01, v1.3.0)
+- **Tactical body armor & helmet ballistics (`port/mortal_hits.hpp`, `port/overkill_core.hpp`):**
+  - Coupled damage handling directly to the title's live 6-zone NPC armor system (`PED::_GET_PED_TOTAL_ARMOUR`), suppressing chest blood/splatter and extra chest damage while vests hold (for non-full-power/non-sniper rounds), adding vest-absorption flinches, and popping helmets off (`KNOCK_OFF_PED_PROP`) on low-caliber headshots to block skull bursts while keeping direct face kills lethal.
+- **Tire-exact wheel crushes, AI traffic corpse crushes, wall-pinning, ragdoll bowling, high falls & aircraft blades (`port/vehicle_impacts.hpp`, `port/overkill_core.hpp`):**
+  - Replaced random wheel-crush limb selection with 6-wheel-bone proximity (`closest_wheel_limb()`), enabled AI traffic corpse crushing (`GET_CLOSEST_VEHICLE`), and added wall-pinning crush detection (`is_wall_pinned()`).
+  - Added ped-to-ped ragdoll bowling (`>= 7.5 m/s` flying bodies knocking down bystanders), highway road-scrape trauma, limb-first high-fall ground splats (favoring leg/arm fractures & severs with rare `HeadBlast` on extreme drops), running helicopter rotor / plane propeller trauma (`aircraft_blade_hit()`), and explosion line-of-sight cover attenuation (`HAS_ENTITY_CLEAR_LOS_TO_COORD`).
+- **Combat maiming, mangled-leg give-way & zero phantom kills (`port/overkill_core.hpp`):**
+  - Added weight-bearing leg give-way (`leg_unstable`) so standing peds with mangled legs buckle and collapse when trying to walk, two-handed left-arm weapon disarms (`WEAPON::_IS_WEAPON_TWO_HANDED`), directional flinches (`PED::_TRIGGER_PED_FLINCH_AT_COORD`), and limp speed override (`0.65×` restored on expiry).
+  - Eliminated standing-ped phantom kills by unconditionally deferring `game::submit()` across ticks (`PendingCut`) when transitioning standing peds (`hp > 49`) into dying bleed-out.
+- **Blood, fire & melee polish (`port/overkill_core.hpp`, `port/vehicle_impacts.hpp`):**
+  - Anchored floor blood pools to the actual wound bone, added a `WATER::GET_WATER_HEIGHT` surf-zone guard so static blood pools never spawn underwater or in beach waves, removed off-center floor pools on seated cabin crashes, and deferred heavy blunt head blood pools until ragdolls fully settle (excluding pistol-whips/rifle-butts).
+  - Polished corpse melee with 8 limb-shaft segments, 2-hit machete corpse decapitation, 2-chop thigh/upper-arm mangle → sever progression, optional `[Gore] Blunt compound fractures` toggle (Off in Subtle/Grounded Realism, On in Heavy Action/Extreme), and tightened downward swing reach.
+  - Refined fire runners (`75%` default) with water-biased flee anchors, wave-shallows extinguishment (`GET_ENTITY_SUBMERGED_LEVEL`), and `burn_was_running`-gated stuck collapse.
+- **Preset scaling & reorganized menu (`port/overkill_pengvin.cpp`, `port/overkill_core.hpp`):**
+  - Reorganized the 61 live PengVIn controls into 39 everyday settings + 22 `[Advanced]` fine-tuning options, dropped redundant `vehicle_crush_dismember`, unified `Kill slow-mo` naming, added `crash_impact_strength` and `blunt_mangles` to presets, and scaled firearm caliber tables in *Heavy Action* (`1.40+`) and *Extreme* (`2.00+`) so 9mm/SMGs unlock full arcade dismemberment on *Extreme*.
+
 ### Modifications by dusk-works (2026-12-31, v1.2.0)
 - **Compound-fracture mangled limbs & outfit fallbacks (`port/overkill_core.hpp`):**
   - Added staged compound-fracture / mangled limb trauma before full severing across sustained gunfire, wheel crushes, medium/high-speed vehicle hits, mid-shell blasts, and repeated corpse blunt strikes, paired with bi-directional outfit fallbacks (mid-limb → upper-limb → extremity) and per-ped blocked-limb tracking.

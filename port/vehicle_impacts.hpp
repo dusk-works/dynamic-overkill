@@ -121,6 +121,7 @@ inline void tick()
         const bool ragdoll = !in_seat && g_inv.call<bool>(vise::natives::PED::IS_PED_RAGDOLL, h);
         if (health <= 0 && !(s.sampled && s.seated)) {
             if (!ragdoll || (cur_spd < 4.0f && s.prev_speed < 4.0f && !s.airborne)) {
+                s.health = health;
                 s.sampled = false;
                 continue;
             }
@@ -394,7 +395,8 @@ inline void tick()
         s.ped_collided = ped_collided;
         s.car_collided = car_collided;
         s.ragdoll = ragdoll;
-        if (g_cfg.world_impact_damage && ragdoll && !in_seat && !airborne && cur_spd >= 10.0f &&
+        if (g_cfg.world_impact_damage && (!is_player || g_cfg.player_crash_trauma) &&
+            ragdoll && !in_seat && !airborne && cur_spd >= 10.0f &&
             g_time >= s.scrape_cd_until) {
             s.scrape_cd_until = g_time + 1.0;
             apply_trauma_pack(h, TraumaKind::Vehicle, std::clamp((cur_spd - 8.f) / 14.f, 0.35f, 1.0f), 1.0f);

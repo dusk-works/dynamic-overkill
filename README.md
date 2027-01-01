@@ -8,7 +8,7 @@ Dynamic Overkill is a standalone fork of Overkill VI and Brutal Overkill built a
 
 ## How It Compares at a Glance
 
-| Area | Vanilla | Stock Overkill | Dynamic Overkill (`v1.3.0`) |
+| Area | Vanilla | Stock Overkill | Dynamic Overkill (`v1.3.1`) |
 | :--- | :--- | :--- | :--- |
 | **Gunfire & armor** | Rare / scripted | Single-hit health % cutoff | Multi-shot caliber wear, stock-coupled vests & helmet saves, compound-fracture mangled limbs, HeadBlast skull bursts, multi-limb shotgun cones, and corpse parity |
 | **Combat maiming** | Basic stumble | Limp / knockdown | Forced weapon drops (left or right arm), aim/fire-rate ruin, directional flinches, leg buckles, mangled-leg give-way, and hat/helmet knockoff |
@@ -108,7 +108,7 @@ Dynamic Overkill, Overkill VI, Brutal Overkill, and Enhanced Gore all handle dis
 2. Install and enable Dynamic Overkill (needs `g++` 12+ to build from source).
 
 ### Option 2 — Prebuilt release zip (no compiler needed)
-1. Download `dynamic-overkill-v1.3.0-linux-x86_64.zip` from the [Releases](https://github.com/dusk-works/dynamic-overkill/releases) page.
+1. Download `dynamic-overkill-v1.3.1-linux-x86_64.zip` from the [Releases](https://github.com/dusk-works/dynamic-overkill/releases) page.
 2. Extract the `dynamic-overkill/` folder into your PengVIn mods folder (`~/.local/share/PengVIn/mods/dynamic-overkill/`).
 3. Enable Dynamic Overkill in PengVIn → Mods, launch the title, and open `Pause → Settings → PengVIn → Mods → Dynamic Overkill`.
 

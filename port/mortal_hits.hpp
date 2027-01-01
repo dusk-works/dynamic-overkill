@@ -42,12 +42,18 @@ inline float weigh(Slot& s, uint32_t ms, bool vital, float health, float damage,
     s.weapon = weapon;
     s.judged = 1;
     if (vital) return damage;
+    // Check an active 120 ms pellet-spread grace window BEFORE the downed finishing-shot rule so
+    // simultaneous shotgun pellets from the same dropping blast stay protected, while any deliberate
+    // follow-up shot (>120 ms later) on a downed ped kills cleanly (except strict hand/foot hits).
+    uint32_t first = s.first.load(std::memory_order_acquire);
+    if (first && int32_t(ms - first) <= int32_t(kHoldMs)) {
+        return health - (std::min)(kLeft, (std::max)(health - 1.f, health * .5f));
+    }
     if (health <= 49.f) {
         if (!hand_or_foot) return damage;
         const float keep = (std::max)(2.f, health * 0.5f);
         return (std::max)(0.f, health - keep);
     }
-    uint32_t first = s.first.load();
     bool was_first = false;
     if (!first) {
         const uint32_t stamp = ms ? ms : 1;

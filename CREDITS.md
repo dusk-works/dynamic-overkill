@@ -9,6 +9,14 @@ Dynamic Overkill is a heavily modified derivative of:
 1. **[Overkill VI](https://github.com/WinterMeat/OverkillVI)** (v1.3.0 & selective v2.0.0-pengvin.1 modules, GPL-3.0-only) by **WinterMeat**
 2. **[Brutal Overkill](https://github.com/gw1337x/pengvin-brutal-overkill)** (v1.1.2, GPL-3.0-only) by **gw1337x**
 
+### Modifications by dusk-works (2027-01-01, v1.3.1)
+- **Catalog review safety & reliability fixes (`port/overkill_core.hpp`, `port/mortal_hits.hpp`, `port/vehicle_impacts.hpp`, `overkill.ini`):**
+  - Replaced off-thread `weapon_type()` calls inside `mortal_hook::on_hit()` / `boost_bullet_damage()` / `vital()` / `is_hand_or_foot_bone()` with a pure read-only `weapon_type_readonly()` lookup over `kWeapons` (zero off-thread map mutation or native calls).
+  - Hardened `ground_stab` table swaps to re-resolve without permanent caching, verify both map key and `*(ptr + kNameOff) == hash`, restore before verifying `tkind == kKindStomp` on every target slot, and write via `os::safe_write` with rollback on failure.
+  - Restored the 120 ms shotgun pellet grace window in `mortal::weigh()` before applying the downed finishing-shot rule.
+  - Coalesced and masked deferred `PendingCut` entries against follow-up hits, reset `limb_dmg`/`chain_hits` on deferred cut success, guarded `pre_cut_hp` restoration against already-bleeding amputees, and cleared `g_pending_cuts` on mod disable.
+  - Gated all melee sever and blunt compound-fracture paths on `g_cfg.melee_gore > 0.001f`, gated helmet saves on head-zone armour (`_GET_PED_ARMOUR_ON_BODY_PART(h, 0)`), guarded fire extinguishment `std::clamp` low bounds + mid-burn `burn_seconds = 0` cleanup, gated highway road-scrape on player crash opt-in, fixed `aircraft_blade_hit()` fallback when no rotor bones exist, normalized trailing `GET_ENTITY_VELOCITY` args, and neutralized inherited publisher strings in `overkill.ini` and legacy menu labels.
+
 ### Modifications by dusk-works (2027-01-01, v1.3.0)
 - **Tactical body armor & helmet ballistics (`port/mortal_hits.hpp`, `port/overkill_core.hpp`):**
   - Coupled damage handling directly to the title's live 6-zone NPC armor system (`PED::_GET_PED_TOTAL_ARMOUR`), suppressing chest blood/splatter and extra chest damage while vests hold (for non-full-power/non-sniper rounds), adding vest-absorption flinches, and popping helmets off (`KNOCK_OFF_PED_PROP`) on low-caliber headshots to block skull bursts while keeping direct face kills lethal.
